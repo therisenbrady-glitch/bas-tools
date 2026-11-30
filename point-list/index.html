@@ -174,7 +174,8 @@ footer{font-size:12px;color:var(--muted)}
       <div class="keyrow" id="xmlPick" hidden>
         <label class="field"><span>Controller in this file</span><select id="xmlSel"></select></label>
         <button type="button" class="btn" id="xmlAll">Save every controller (CSV)</button>
-  <button type="button" class="btn" id="xmlPics">Save every diagram (zip)</button>
+        <button type="button" class="btn" id="xmlPics">Save every diagram (zip)</button>
+        <button type="button" class="btn" id="xmlPdf">Save every diagram (PDF)</button>
       </div>
     </div>
     <div class="xmlbox">
@@ -1401,6 +1402,21 @@ List entries in terminal order.`;
     } catch(e){ toast("The pictures couldn't be made in this browser. Try Chrome or Edge.", true); }
     finally { Object.assign(S, keep); $('xmlBusy').hidden = true; }
     if (files.length) saveBlob(zipStore(files), `IO diagrams ${files.length} controllers.zip`, 'application/zip', 'zip');
+  };
+  // one PDF for a whole export: one I/O diagram page per controller, in file order
+  $('xmlPdf').onclick = async () => {
+    if (!XML.length) return;
+    const keep = {unit: S.unit, model: S.model, maker: S.maker, pts: S.pts, inet: S.inet}, imgs = [];
+    $('xmlBusy').hidden = false; await new Promise(r => setTimeout(r, 30));
+    try {
+      for (const c of XML){
+        if (!c.pts.some(p => p.name)) continue;
+        Object.assign(S, {unit: c.name, model: c.model, maker: c.inet ? 'TAC I/NET' : 'Schneider Electric', pts: c.pts, inet: c.inet || null});
+        imgs.push(await svgJpg(drawSvg(palette(true), false)));
+      }
+    } catch(e){ imgs.length = 0; toast("The PDF couldn't be made in this browser. Try Chrome or Edge.", true); }
+    finally { Object.assign(S, keep); $('xmlBusy').hidden = true; }
+    if (imgs.length) saveBlob(pdfOf(imgs), `IO diagrams ${imgs.length} controllers.pdf`, 'application/pdf', 'pdf');
   };
   $('saveCsv').onclick = () => {
     if (!needPts()) return;
