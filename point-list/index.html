@@ -1058,7 +1058,8 @@ List entries in terminal order.`;
     const q = v => { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     const I = XML.some(c => c.inet), ad = (c, p) => c.inet && p.pt ? `="${two(c.inet.ll || 0).slice(-2)}${two(c.inet.ss || 0).slice(-2)}${p.pt}"` : '';
     const head = (I ? ['ADDRESS'] : []).concat(['UNIT', 'CONTROLLER', 'TERMINAL', 'WIRE #', 'TYPE', 'DEVICE', 'NAME', 'DESCR', 'SIGNAL / NOTES']);
-    const rows = XML.flatMap(c => c.pts.map(p => (I ? [ad(c, p)] : []).concat([c.name, c.model, p.term, p.pins, p.name ? (c.inet ? p.it : IO[p.io] || '') : 'Spare', p.dev, p.name, p.descr, p.sig])));
+    // a blank row between controllers so each one reads as its own block
+    const rows = XML.flatMap((c, k) => (k ? [[]] : []).concat(c.pts.map(p => (I ? [ad(c, p)] : []).concat([c.name, c.model, p.term, p.pins, p.name ? (c.inet ? p.it : IO[p.io] || '') : 'Spare', p.dev, p.name, p.descr, p.sig]))));
     saveBlob(new Blob(['\ufeff' + [head, ...rows].map(r => r.map(q).join(',')).join('\r\n')], {type: 'text/csv'}), `Point list ${XML.length} controllers.csv`, 'text/csv', 'csv');
   };
 
