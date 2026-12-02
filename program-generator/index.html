@@ -215,7 +215,7 @@ footer{font-size:12px;color:var(--muted)}
       <thead><tr><th>Point</th><th class="ds">Description</th><th>Type</th><th>Terminal</th></tr></thead>
       <tbody id="ioBody"></tbody>
     </table></div>
-    <div class="btns"><button type="button" class="link" id="reassign">Reassign terminals automatically</button></div>
+    <div class="btns"><button type="button" class="link" id="reassign">Reassign terminals automatically</button><label class="link" id="fromPl" style="cursor:pointer" title="A job file from the Point List Generator or a Picture Reader file">Set terminals from a point list<input type="file" id="plIn" accept=".json,application/json" hidden></label></div>
     <div class="addbox" id="addBox">
       <h3>Add a point</h3>
       <p class="hint">Anything the unit has that the options don't cover. Hardware points get a terminal above; values go in Parameters. Each unit type keeps its own list.</p>
@@ -273,7 +273,7 @@ footer{font-size:12px;color:var(--muted)}
       <div><span class="lbl">Trends</span><b id="rTrends">–</b></div>
     </div>
     <div class="seg" id="expSeg" role="group" aria-label="What to export"><button type="button" data-x="full" aria-pressed="true">Programs + points</button><button type="button" data-x="points" aria-pressed="false">Points only</button></div>
-    <div class="btns"><button type="button" class="btn pri" id="saveXml" disabled>Save import file</button><button type="button" class="btn" id="saveTxt" disabled>Save README</button></div>
+    <div class="btns"><button type="button" class="btn pri" id="saveXml" disabled>Save import file</button><button type="button" class="btn" id="saveTxt" disabled>Save README</button><button type="button" class="btn" id="toPl" disabled title="Opens this unit's I/O in the Point List Generator for the I/O diagram, point list and wiring packet">Open in Point List Generator</button></div>
   </div>
 
   <details class="code" id="codeBox">
@@ -6511,6 +6511,47 @@ async function buildAsp(P){
     recompute();
   });
   $('reassign').addEventListener('click', () => { S.ioBy[S.type] = {}; recompute(); toast('Terminals reassigned'); });
+  // terminals from a Point List Generator job file or a Picture Reader file: matched by point name, case ignored
+  $('plIn').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f || !P) return;
+    let rows;
+    try {
+      const j = JSON.parse(await f.text());
+      rows = Array.isArray(j.pts) ? j.pts.map(p => ({term: p.term, name: p.name, sig: p.sig, io: p.io, descr: p.descr})) : Array.isArray(j.points) ? j.points.filter(p => p.io !== 'spare').map(p => ({term: p.terminal, name: p.name, sig: p.signal, io: p.io, descr: p.description})) : null;
+      if (!rows) throw 0;
+    } catch(err) { toast(f.name + " isn't a point list or Picture Reader file.", true); return; }
+    const norm = t => String(t || '').trim().replace(/^([A-Za-z]+)\s*(\d+)$/, '$1 $2');
+    const byName = {}; rows.forEach(r => { if (r.name && norm(r.term)) byName[String(r.name).toLowerCase()] = r; });
+    const c = P.ctrl, set = [], off = [], miss = [];
+    P.points.forEach(p => {
+      if (P.reg[p.name].reused) return;
+      const r = byName[p.name.toLowerCase()]; if (!r) { miss.push(p.name); return; }
+      const t = norm(r.term);
+      if (!c.terms.includes(t) || !termCaps(t)[p.io]) { off.push(`${p.name} (${t})`); return; }
+      IO()[p.name] = t; set.push(p.name);
+      const sg = /\b(0-10|2-10|10-0|10-2)\b/.exec(r.sig || ''); if (p.io === 'ao' && sg) SIG()[p.name] = sg[1];
+      delete byName[p.name.toLowerCase()];
+    });
+    off.forEach(x => delete byName[x.split(' ')[0].toLowerCase()]);
+    // second pass for names spelled differently (TmpLowLmt vs TmpLlmt): same type, similar name or description; best pairs first
+    const words = t => new Set(String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length > 2 && !/^(and|the|cmd|command|signal|position|status)$/.test(w)));
+    const lcs = (a, b) => { a = a.toLowerCase(); b = b.toLowerCase(); const d = Array(b.length + 1).fill(0); for (const x of a) { let prev = 0; for (let k = 1; k <= b.length; k++) { const t = d[k]; d[k] = x === b[k - 1] ? prev + 1 : Math.max(d[k], d[k - 1]); prev = t; } } return d[b.length] / Math.max(a.length, b.length); };
+    const kind = io => ({vi: 'ai'})[io] || io;
+    const pairs = [];
+    miss.forEach(n => { const p = P.points.find(q => q.name === n); Object.values(byName).forEach(r => {
+      if (kind(r.io) !== kind(p.io)) return;
+      const wa = words(p.descr), wb = words(r.descr), ov = [...wa].filter(w => wb.has(w)).length / Math.max(1, Math.min(wa.size, wb.size));
+      const sc = Math.max(lcs(p.name, r.name || ''), ov); if (sc >= 0.6) pairs.push([sc, p, r]); }); });
+    pairs.sort((a, b) => b[0] - a[0]);
+    const guessed = [];
+    pairs.forEach(([, p, r]) => { const k = String(r.name).toLowerCase(); if (!byName[k] || set.includes(p.name)) return; const t = norm(r.term);
+      if (!c.terms.includes(t) || !termCaps(t)[p.io]) return;
+      IO()[p.name] = t; set.push(p.name); guessed.push(`${p.name} = ${r.name} (${t})`); miss.splice(miss.indexOf(p.name), 1); delete byName[k];
+      const sg = /\b(0-10|2-10|10-0|10-2)\b/.exec(r.sig || ''); if (p.io === 'ao' && sg) SIG()[p.name] = sg[1]; });
+    const extra = Object.values(byName).filter(r => /^(ai|di|ao|do)$/.test(r.io || '')).map(r => r.name);
+    recompute();
+    toast(`Set ${set.length} terminal${set.length === 1 ? '' : 's'} from ${f.name}.` + (guessed.length ? ` Matched by similar name, check: ${guessed.join(', ')}.` : '') + (miss.length ? ` Not in the list, assigned automatically: ${miss.join(', ')}.` : '') + (off.length ? ` Not usable on this controller: ${off.join(', ')}.` : '') + (extra.length ? ` In the list but not on this unit (add them under Add a point): ${extra.join(', ')}.` : ''), !!(miss.length || off.length || extra.length), !!(guessed.length || miss.length || off.length || extra.length));
+  });
 
   // ---------- step 4b: points added by hand ----------
   const KIND_LBL = {ai: 'AI 10k', vi: 'AI 0-10 V', di: 'DI', do: 'DO', ao: 'AO', av: 'Analog value', bv: 'Binary value'};
@@ -6619,7 +6660,7 @@ async function buildAsp(P){
     if (!P) {
       $('rTitle').textContent = 'Open a controller export to start';
       ['rPts', 'rProgs', 'rSpts', 'rAlms', 'rTrends'].forEach(id => $(id).textContent = '–');
-      $('rPills').innerHTML = ''; $('saveXml').disabled = $('saveTxt').disabled = true; return;
+      $('rPills').innerHTML = ''; $('saveXml').disabled = $('saveTxt').disabled = $('toPl').disabled = true; return;
     }
     $('rLbl').textContent = P.asp ? `${P.ctrl.server} · SmartX IO` : `${P.ctrl.name} · ${P.ctrl.model}`;
     $('rTitle').textContent = P.asp ? `${P.unit} IO + ${P.pointsOnly ? 'Points' : 'Complete'} - import.xml` : `${P.unit} ${P.pointsOnly ? 'Points' : 'Complete'} - import.xml`;
@@ -6641,7 +6682,7 @@ async function buildAsp(P){
     $('rPills').innerHTML = pills.map(([k, s]) => `<span class="pill ${k}">${esc(s)}</span>`).join('');
     if (P.asp && !P.ctrl.modules.length) pills.push(['bad', 'Add the AS-P\'s IO modules in step 1.']);
     const blocked = sample || (P.asp && !P.ctrl.modules.length) || P.ioIssues.length || P.issues.length || P.clashes.length;
-    $('saveXml').disabled = !!blocked; $('saveTxt').disabled = sample;
+    $('saveXml').disabled = !!blocked; $('saveTxt').disabled = sample; $('toPl').disabled = !P.points.length;
     $('saveXml').textContent = P.asp ? 'Save the 2 import files' : 'Save import file';
   }
 
@@ -6689,6 +6730,22 @@ async function buildAsp(P){
       const xml = await buildXml(T, P); await saveFile(`${fname(P.unit)} ${P.pointsOnly ? 'Points' : 'Complete'} - import.xml`, xml, 'application/xml', P.pointsOnly ? `Saved ${P.points.length} points with their alarms and trends` : `Saved ${P.progs.length} programs and ${P.points.length} points`); }
     catch(e) { toast('Could not build the file: ' + e.message, true); }
     renderReadout();
+  });
+  // hand this unit's I/O to the Point List Generator (same site, so through localStorage; it keeps the user's own point list for Undo)
+  $('toPl').addEventListener('click', () => {
+    if (!P) return;
+    const sigTxt = p => p.io === 'ai' ? '10k thermistor' : p.io === 'vi' ? `0-${p.etop || 10} V = ${(p.range || [0, 100]).join('-')} ${UNIT_TXT[p.unit || 'none'] || ''}`.trim()
+      : p.io === 'ao' ? (P.sig[p.name] || p.sig || '0-10') + ' V' + (/^10-/.test(P.sig[p.name] || p.sig || '') ? ', reverse acting' : '')
+      : p.io === 'di' && p.text === 'alarm' ? 'On = tripped' : p.io === 'di' && p.text === 'dirty' ? 'Closed = dirty' : '';
+    const used = {}, pts = [];
+    P.points.forEach(p => { const t = P.io[p.name]; if (!t || P.reg[p.name].reused) return; used[t] = 1;
+      pts.push({term: t, pins: '', io: {ai: 'ai', vi: 'ai', di: 'di', ao: 'ao', do: 'do'}[p.io] || '', dev: '', name: p.name, descr: p.descr || '', sig: sigTxt(p), chk: false}); });
+    if (P.asp) { toast('The Point List Generator draws MP and RP controllers, not SmartX IO on an AS-P.', true); return; }
+    (P.ctrl.terms || []).forEach(t => { if (!used[t] && !(P.ctrl.usedTerms || {})[t]) pts.push({term: t, pins: '', io: '', dev: '', name: '', descr: '', sig: '', chk: false}); });
+    (P.ctrl.sensors || []).forEach(n => pts.push({term: 'Sensor bus', pins: '', io: 'bus', dev: '', name: n, descr: 'Room sensor', sig: '', chk: false}));
+    try { localStorage.setItem('plg-handoff-v1', JSON.stringify({format: 'point-list', v: 1, from: 'Program Generator', unit: P.unit, model: P.ctrl.model ? prettyModel(P.ctrl.model) : '', maker: 'Schneider Electric', inet: null, img: '', pts})); }
+    catch(e) { toast("This browser wouldn't pass the unit over. Save the README and type it in instead.", true); return; }
+    location.href = '../point-list/';
   });
   $('saveTxt').addEventListener('click', async () => { if (P) await saveFile(`${fname(P.unit)} README.txt`, readme(P, tpl()), 'text/plain', 'README saved'); });
 

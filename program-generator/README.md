@@ -101,6 +101,8 @@ Terminals are assigned automatically:
 - analog outputs get a Uc (or AO) first, otherwise the highest free Ub;
 - relays get the DO terminals.
 
+**Set terminals from a point list** (below the table) opens a job file from the Point List Generator or a Picture Reader file and puts each point on the terminal the list gives it, matched by point name (capitals ignored), with AO signals (2-10, 10-2...) taken from the list's notes. Names spelled differently (TmpLowLmt for TmpLlmt, FaceBypDprPos for FbDprPos) are matched by the same type and a similar name or description, and listed as "matched by similar name, check". Points the list doesn't have keep their automatic terminal; list points the unit doesn't have are named so you can add them under **Add a point**.
+
 You can change any terminal from its menu. Analog outputs also have a signal menu: 0-10, 2-10, 10-0 or 10-2 V. A red row means that point has no terminal, or two points share one. For example, face & bypass plus a return fan needs 11 universal points, and an MP-C-18B has only 10 Ub. **Reassign terminals automatically** starts the assignment over.
 
 ### Add a point
@@ -123,6 +125,7 @@ Tick what to trend. The key points start ticked; **Key points**, **All** and **N
 The dark readout counts points, programs, setpoints, alarms and trends, and says whether the file is ready. Fix anything it lists first.
 - **Programs + points** or **Points only** picks what goes in the file. Points only exports just the field points with their alarms and trends: no programs, values or setpoints. The trend list in step 6 then shows only points.
 - **Save import file** saves `<unit> Complete - import.xml` (or `<unit> Points - import.xml`). The Boiler saves two files: `<unit> IO - import.xml` for the IO Bus and `<unit> Complete - import.xml` for `Application`.
+- **Open in Point List Generator** opens this unit's I/O (every point on its terminal with its signal, the spare terminals and the room sensor) in the Point List Generator, for the I/O diagram, point list CSV and wiring packet for the electrician. Whatever was in the Point List Generator before can be put back with its Undo link. Not for the Boiler (SmartX IO on an AS-P).
 - **Save README** saves the plain-text README: options, import steps, IO map, programs, setpoints, mode text, alarms, trends, program-to-program bindings, assumptions to confirm, and the full program listings.
 
 **Read the programs** at the bottom shows each generated program as it will import.
