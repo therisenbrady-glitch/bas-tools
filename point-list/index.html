@@ -558,7 +558,8 @@ List entries in terminal order.`;
     const find = (n, name) => n && n.children.find(c => c.NAME === name);
     const devs = [];
     const walk = (n, path) => n.children.forEach(c => {
-      if (/^bacnet\.mpx\.udt\.(MP|RP)/.test(c.TYPE || '') && find(c, 'IO Resources')) devs.push({node: c, path});
+      // stock MP/RP types, or a controller on a custom device type (TYPE udt.<code>), which carries the same IO Resources/Onboard IO
+      if ((/^bacnet\.mpx\.udt\.(MP|RP)/.test(c.TYPE || '') || /^udt\./.test(c.TYPE || '') && find(find(c, 'IO Resources'), 'Onboard IO')) && find(c, 'IO Resources')) devs.push({node: c, path});
       else if (/^inet\.dcu\./i.test(c.TYPE || '')) devs.push({node: c, path, inet: true});
       else walk(c, path ? path + '/' + c.NAME : c.NAME || '');
     });
@@ -572,6 +573,13 @@ List entries in terminal order.`;
     RTDInput: ['ai', 'RTD input'], ResistiveInput: ['ai', 'Resistive input'], AirflowInput: ['ai', 'Airflow sensor'], DigitalInput: ['di', 'Digital input'], CounterInput: ['di', 'Counter input'],
     SupervisedInput: ['di', 'Supervised input'], DigitalOutput: ['do', 'Digital output'], DigitalPulsedOutput: ['do', 'Pulsed output'], VoltageOutput: ['ao', 'Voltage output'], CurrentOutput: ['ao', 'Current output']};
   function prettyModel(t){ const m = /^(MP|RP)([A-Z])(\d+)([A-Z]*)$/.exec(t); return m ? `${m[1]}-${m[2]}-${m[3]}${m[4]}` : t; }
+  // a custom device type doesn't name the model, so match its onboard terminals against the stock models (first match wins)
+  function modelFromTerms(terms){
+    const n = {}; terms.forEach(t => { const m = /^([A-Za-z]+)\s*\d+$/.exec(t); if (m) n[m[1]] = (n[m[1]] || 0) + 1; });
+    const key = Object.keys(n).sort().map(k => k + n[k]).join();
+    const hit = Object.keys(MODEL_IO).find(m => { const io = MODEL_IO[m], o = {}; for (let i = 0; i < io.length; i += 2) o[io[i]] = io[i + 1]; return Object.keys(o).sort().map(k => k + o[k]).join() === key; });
+    return hit ? prettyModel(hit) : 'MP/RP (custom type)';
+  }
   function controllerRows(dev, path){
     const find = (n, name) => n && n.children.find(c => c.NAME === name);
     const ior = find(dev, 'IO Resources'), io = find(ior, 'Onboard IO');
@@ -600,7 +608,7 @@ List entries in terminal order.`;
         pts.push({...blank(), term: port, io: 'bus', dev: d.pi && d.pi.Address ? 'Addr ' + d.pi.Address : '', name: d.NAME || '', descr: 'Room sensor' + (has.length ? ': ' + has.join(', ') : ''), sig: ''});
       }); });
     terms.filter(t => !used[t] && /^[A-Za-z]+\s*\d+$/.test(t)).forEach(t => pts.push({...blank(), term: t}));
-    const model = prettyModel((dev.TYPE || '').replace('bacnet.mpx.udt.', ''));
+    const model = /^bacnet\.mpx\.udt\./.test(dev.TYPE || '') ? prettyModel(dev.TYPE.replace('bacnet.mpx.udt.', '')) : modelFromTerms(terms);
     return {name: dev.NAME || '', model, path, noTerm, pts: pts.sort((a, b) => grp(a).ord - grp(b).ord || natKey(a.term).localeCompare(natKey(b.term)))};
   }
   // I/NET DCUs behind EBO's I/NET interface (primer section 8): PointNumber = controller CC, BitOffset = point PP,

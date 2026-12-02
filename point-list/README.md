@@ -20,6 +20,7 @@ Open it at **Field tools → Point List Generator**, or `point-list/` on the sit
 - The table fills with every hardware point on its terminal (name, description, AI/AO/DI/DO from the point type, sensor kind, output range like 2-10 V and reverse acting), the SmartX room sensor on its COM port with what it senses, and every unused terminal as a spare.
 - A file with several controllers shows **Controller in this file** to switch between them, and **Save every controller (CSV)** saves one point list for all of them, with a blank row between controllers. **Save every diagram (zip)** saves one I/O diagram picture (PNG) per controller, each named after its controller, in an *IO diagrams* folder inside the zip. **Save every diagram (PDF)** puts the same diagrams in one PDF, one controller per page, in the order they are in the file. Both work for any file with several controllers: a server or network export, a Niagara .bog, an I/NET backup or several SAV files.
 - Points with no terminal set are left out (the message names them). SmartX IO modules on an AS-P aren't read yet.
+- Controllers on a custom device type (for example VAVs set up on a team type) are read too. The export doesn't name the model for those, so it's worked out from the controller's terminals (MP-V-7A, MP-V-9A, MP-C-18B and so on).
 - Exports don't carry device tags or wire numbers; type those in if you want them on the diagram.
 
 ## Or start from a Niagara .bog
