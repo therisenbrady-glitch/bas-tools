@@ -147,7 +147,7 @@ footer{font-size:12px;color:var(--muted)}
     </div>
     <div class="banner bad" id="readErr" hidden></div>
     <div class="xmlbox">
-      <div class="xmlhead"><b>From an EBO or Niagara export</b><span class="hint">Right-click the controller (or a whole server) in WorkStation, Export, and open the .xml here. It lists every hardware point on its terminal, plus the spares. A Niagara .bog with MP or RP controllers under the Schneider MPX driver works too. For an I/NET site you can also open the server's backup (.xbk) or I/NET controller saves (DCUnnnn.SAV, several at once).</span></div>
+      <div class="xmlhead"><b>From an EBO or Niagara export</b><span class="hint">Right-click the controller (or a whole server) in WorkStation, Export, and open the .xml here. It lists every hardware point on its terminal, plus the spares. An AS-P export with its IO modules (boilers, chillers) comes in as one entry, each module drawn as its own block (S5 UI 6 = slot 5, UI 6). A Niagara .bog with MP or RP controllers under the Schneider MPX driver works too. For an I/NET site you can also open the server's backup (.xbk) or I/NET controller saves (DCUnnnn.SAV, several at once).</span></div>
       <div class="btns">
         <label class="btn"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>Open EBO, Niagara or I/NET file<input type="file" accept=".xml,.xbk,.sav,.bog,text/xml,application/xml" id="xmlIn" multiple hidden></label>
         <span class="reading" id="xmlBusy" hidden><span class="spin"></span>Reading the export…</span>
@@ -381,7 +381,7 @@ footer{font-size:12px;color:var(--muted)}
       if (m[0] === '</PI>') { pi = null; continue; }
       if (m[1] !== undefined) { const n = attrs(m[1]); n.children = []; top.children.push(n); if (!m[2]) stack.push(n); continue; }
       if (m[3] !== undefined) {
-        const a = attrs(m[3]); if (!top.TYPE || !/^bacnet\.mpx\.(point|ru)\.|^inet\./i.test(top.TYPE)) { if (!m[4]) pi = null; continue; }
+        const a = attrs(m[3]); if (!top.TYPE || !/^bacnet\.mpx\.(point|ru)\.|^inet\.|^io\./i.test(top.TYPE)) { if (!m[4]) pi = null; continue; }
         (top.pi = top.pi || {})[a.Name] = a.Value; if (!m[4]) pi = a.Name; continue;
       }
       if (m[5] !== undefined && pi) { const top2 = stack[stack.length - 1]; (top2.ref = top2.ref || {})[pi] = attrs(m[5]).Object || ''; }
@@ -395,10 +395,53 @@ footer{font-size:12px;color:var(--muted)}
       else walk(c, path ? path + '/' + c.NAME : c.NAME || '');
     });
     walk(root, '');
+    const srv = ((/<ServerFullPath Value="([^"]*)"/.exec(text) || [])[1] || '').split('/').filter(Boolean).pop() || '';
+    const asList = asIoRows(root, dec(srv));
+    if (!devs.length && asList.length) return asList;
     if (!devs.length && root.children.some(function a(c){ return /^inet\./i.test(c.TYPE || '') || c.children.some(a); })) throw new Error('That export has I/NET objects but no DCUs (inet.dcu.*). Export the I/NET interface or a DCU, or send the file to Buddy\'s Claude to look at.');
     if (!devs.length) throw new Error(root.children.some(function a(c){ return /^io\./.test(c.TYPE || '') || c.children.some(a); })
-      ? 'That export has SmartX IO modules on an AS-P. This version lists MP and RP controllers; export those.' : 'No MP or RP controllers found in that export.');
-    return devs.map(({node, path, inet}) => inet ? inetDcuRows(node, path) : controllerRows(node, path));
+      ? 'That export has SmartX IO modules but no IO points under them. Export the IO Bus with its points.' : 'No MP or RP controllers or AS IO modules found in that export.');
+    return devs.map(({node, path, inet}) => inet ? inetDcuRows(node, path) : controllerRows(node, path)).concat(asList);
+  }
+  // AS-P / AS-B SmartX IO modules (TYPE io.UI16, io.DOFC8 ...; points io.point.*, channel in Input/OutputChannelNumber).
+  // One picker entry per automation server: every module is its own block, terminals named by slot and channel (S5 UI 6).
+  // Channel counts come from the module name; channels with no point are listed as spares.
+  const IOMOD = {UI16: [['UI', 16]], UI8AO4: [['UI', 8], ['AO', 4]], UI8AOV4: [['UI', 8], ['AO', 4]], UI8DO4: [['UI', 8], ['DO', 4]], UI8DOFC4: [['UI', 8], ['DO', 4]],
+    DI16: [['DI', 16]], 'RTD-DI-16': [['RTD', 16]], RTDDI16: [['RTD', 16]], AO8: [['AO', 8]], AOV8: [['AO', 8]], DOFA4: [['DO', 4]], DOFC8: [['DO', 8]], DOFA8: [['DO', 8]], DOFC4: [['DO', 4]]};
+  function asIoRows(root, srvName){
+    const mods = [];
+    const walk = (n, path, server) => n.children.forEach(c => {
+      const t = c.TYPE || '';
+      if (/^io\.(?!point\.)/i.test(t) && c.children.some(k => /^io\.point\./i.test(k.TYPE || '')) || /^io\.(?!point\.)[A-Z0-9-]+$/i.test(t) && /^Slot/i.test(c.NAME || '')) mods.push({node: c, server: server || path.split('/')[0] || srvName || 'Automation Server'});
+      else walk(c, path ? path + '/' + (c.NAME || '') : c.NAME || '', server || (/^server\.|^es\.as|AutomationServer/i.test(t) ? c.NAME : ''));
+    });
+    walk(root, '', '');
+    const by = new Map(); mods.forEach(m => { if (!by.has(m.server)) by.set(m.server, []); by.get(m.server).push(m.node); });
+    return [...by.entries()].map(([server, nodes]) => {
+      const pts = [], noTerm = [];
+      nodes.forEach(m => {
+        const mt = (m.TYPE || '').replace(/^io\./i, ''), key = mt.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+        const slot = +((m.pi || {}).ModuleID || (/Slot\s*0*(\d+)/i.exec(m.NAME || '') || [])[1] || 0);
+        const blk = {key: 'm' + slot + mt, title: `Slot ${slot} · ${mt}` + (m.NAME && !/^Slot\s*\d+\s*:/i.test(m.NAME) ? ` (${m.NAME})` : ''), ord: slot};
+        const chans = IOMOD[key] || IOMOD[key.replace(/-/g, '')] || IOMOD[key.replace(/-/g, '').replace(/H$/, '')] || [], used = {};
+        const pre = (io2, inp) => { const hit = chans.find(([k]) => inp ? !/^(AO|DO)$/.test(k) : k === (io2 === 'do' ? 'DO' : 'AO')); return hit ? hit[0] : inp ? (io2 === 'di' && /^DI/.test(key) ? 'DI' : 'UI') : io2 === 'do' ? 'DO' : 'AO'; };
+        m.children.forEach(c => {
+          const k = /^io\.point\.(\w+)$/i.exec(c.TYPE || ''); if (!k) return;
+          const p = c.pi || {}, inp = p.InputChannelNumber != null, ch = +(inp ? p.InputChannelNumber : p.OutputChannelNumber);
+          const [io2, kind] = KIND[k[1]] || [/Output$/.test(k[1]) ? (/Digital|Pulsed|Tristate/.test(k[1]) ? 'do' : 'ao') : /Digital|Counter|Supervised/.test(k[1]) ? 'di' : 'ai', k[1].replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()];
+          let sig = /^Digital (in|out)put$/.test(kind) ? '' : kind;
+          if (io2 === 'ao' && p.ElecBottomOfScale != null && p.ElecTopOfScale != null) sig = `${+p.ElecBottomOfScale}-${+p.ElecTopOfScale} ${/Current/.test(k[1]) ? 'mA' : 'V'}` + (+p.EngBottomOfScale > +p.EngTopOfScale ? ', reverse acting' : '');
+          else if (io2 === 'ai' && /Voltage|Current/.test(k[1]) && p.ElecTopOfScale != null) sig = `${kind}, ${+(p.ElecBottomOfScale || 0)}-${+p.ElecTopOfScale} ${/Current/.test(k[1]) ? 'mA' : 'V'}`;
+          if (+p.Invert === 1) sig = sig ? sig + ', inverted' : 'inverted';
+          if (!ch){ noTerm.push(c.NAME); return; }
+          const pf = pre(io2, inp); used[pf + ch] = 1;
+          pts.push({...blank(), term: `S${slot} ${pf} ${ch}`, io: io2, name: c.NAME || '', descr: c.DESCR || expand(c.NAME || ''), sig, blk});
+        });
+        chans.forEach(([pf, n]) => { for (let i = 1; i <= n; i++) if (!used[pf + i]) pts.push({...blank(), term: `S${slot} ${pf} ${i}`, blk}); });
+      });
+      pts.sort((a, b) => a.blk.ord - b.blk.ord || natKey(a.term).localeCompare(natKey(b.term)));
+      return {name: server, model: 'AS-P · ' + nodes.length + ' IO module' + (nodes.length > 1 ? 's' : ''), path: '', noTerm, pts};
+    });
   }
   const KIND = {TemperatureInput: ['ai', 'Temperature input'], VoltageInput: ['ai', 'Voltage input'], CurrentInput: ['ai', 'Current input'], RTD2WireInput: ['ai', 'RTD input'],
     RTDInput: ['ai', 'RTD input'], ResistiveInput: ['ai', 'Resistive input'], AirflowInput: ['ai', 'Airflow sensor'], DigitalInput: ['di', 'Digital input'], CounterInput: ['di', 'Counter input'],
