@@ -335,6 +335,8 @@ footer{font-size:12px;color:var(--muted)}
 
   // Pictures are read in the Picture Reader artifact on claude.ai; its saved file opens here (Open reader file) through apply().
   let dls = null;
+  // as a claude.ai artifact: save files through the downloads capability; printing isn't available there
+  if (window.claude && claude.use){ claude.use('downloads').then(d => { dls = d; }).catch(() => {}); $('printBtn').hidden = true; }
   function readErr(msg){ $('readErr').textContent = msg; $('readErr').hidden = !msg; }
   function apply(out){
     const OK = {ai: 1, ao: 1, di: 1, do: 1, bus: 1, pwr: 1, comm: 1};
