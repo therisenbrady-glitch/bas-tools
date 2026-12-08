@@ -1046,7 +1046,7 @@ footer{font-size:12px;color:var(--muted)}
     else [...bl].sort((a, b) => b.rows.length - a.rows.length).forEach(b => { const s = h[0] <= h[1] ? 0 : 1; sides[s].push(b); h[s] += BH + b.rows.length * RH; });
     sides.forEach(s => s.sort((a, b) => a.ord - b.ord));
     const W = narrow ? PAD + BW + LN + CW + PAD : PAD + CW + LN + BW + LN + CW + PAD;
-    const bodyX = narrow ? PAD : PAD + CW + LN, bodyH = HB + Math.max(h[0], h[1]) + 20, H = TOP + bodyH + 30;
+    const bodyX = narrow ? PAD : PAD + CW + LN, bodyH = HB + Math.max(h[0], h[1]) + 20, cat6 = S.pts.some(p => p.name && (p.io === 'comm' || p.io === 'bus')), H = TOP + bodyH + 30 + (cat6 ? 18 : 0);
     const o = [];
     o.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="IBM Plex Sans, system-ui, sans-serif" role="img" aria-label="I/O diagram">`);
     o.push(`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="context-stroke"/></marker></defs>`);
@@ -1098,6 +1098,8 @@ footer{font-size:12px;color:var(--muted)}
       });
     });
     o.push(`<text x="${W - PAD}" y="${H - 10}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="${P.muted}">Arrows show signal direction. Check against the field wiring before landing wires.</text>`);
+    // team rule (Buddy 2026-12-08): every CAT6 cable on the controller network and to thermostats / room sensors uses non pass-through RJ45 ends
+    if (cat6) o.push(`<text x="${W - PAD}" y="${H - 28}" text-anchor="end" font-size="12" font-weight="600" fill="${P.ink}">All CAT6 (controller network, thermostats) MUST use non pass-through ends</text>`);
     o.push('</svg>');
     return o.join('');
   }

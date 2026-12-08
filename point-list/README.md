@@ -56,6 +56,7 @@ For a drawing before install (for the electrician). Under **Draft a new controll
 - If a read replaced a table you'd already filled, **Undo, put my old table back** restores it.
 
 ## 4. The diagram
+- **Team rule:** every CAT6 cable on the controller network and to thermostats / room sensors MUST use **non pass-through** RJ45 ends. Any diagram with a network or sensor bus point says so at the bottom, and so does the wiring packet's overview page.
 - Drawn from the table as you edit. Terminals are grouped by block (universal I/O, digital outputs, communication, power) on the controller, each wired to a card for its device.
 - Arrows show signal direction: inputs point into the controller, outputs point out. Spares are dashed.
 - Colors: AI blue, DI purple, AO green, DO amber, sensor bus and network slate, power red.
