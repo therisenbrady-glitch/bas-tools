@@ -215,7 +215,7 @@ footer{font-size:12px;color:var(--muted)}
     <h2 id="h05"><span class="num">03</span><span id="wTitle">Wiring</span></h2>
     <div class="keyrow">
       <label class="field"><span>Field device</span><select id="wDev"></select></label>
-      <label class="field" style="flex:0 1 230px"><span>Low limit</span><label style="display:flex;gap:6px;align-items:center;min-height:38px;font-size:14px"><input type="checkbox" id="wLt">Hot through low limit (X1S)</label></label>
+      <label class="field" style="flex:0 1 230px"><span>Low limit</span><label style="display:flex;gap:6px;align-items:center;min-height:38px;font-size:14px"><input type="checkbox" id="wLt" title="On for every output when the unit has a low limit (spring-return actuators fail safe). Untick for an actuator that is not spring return.">Hot through low limit (X1S)</label></label>
       <label class="field" style="flex:0 1 200px"><span>24 VAC</span><label style="display:flex;gap:6px;align-items:center;min-height:38px;font-size:14px"><input type="checkbox" id="wPwr">Show X1 / X2 blocks</label></label>
       <label class="field" style="flex:0 1 150px"><span>Cable</span><select id="wCab"><option value="2">2 conductor</option><option value="3">3 conductor</option><option value="4">4 conductor</option></select></label>
     </div>
@@ -769,8 +769,10 @@ footer{font-size:12px;color:var(--muted)}
     return ltSet(w, ltGuess(p));
   }
   // low limit (team practice): outputs a trip must kill take their 24 VAC hot from X1S, fed from X1 through the low limit, so the controller stays on.
-  // first guess: fans, cooling and CHW; HW valves and pumps stay on X1 because they must keep working on a trip
-  const ltGuess = p => (p.io === 'do' || p.io === 'ao') && /fan|clg|cool|chw|dx|comp/i.test(p.name + ' ' + p.descr) && !/hw|ht|heat|pmp|pump/i.test(p.name);
+  // team rule (Buddy 2026-12-08): when the unit has a low limit / freezestat DI, every DO and AO is fed from X1S. Actuators are spring-return
+  // fail-safe, so a trip drops power and the HW valve springs open. A non-spring-return actuator is the exception: untick it on that point's page
+  const hasLt = () => S.pts.some(q => q.io === 'di' && /lmt|low ?lim|frz|freez|lowtmp|lt ?sw/i.test((q.name || '') + ' ' + (q.descr || '')));
+  const ltGuess = p => (p.io === 'do' || p.io === 'ao') && hasLt();
   // a DI named like a low limit or freezestat opens on its own preset
   // an AI reading volts or milliamps is a powered transmitter (CO, NO2, CO2, pressure, humidity...): 3 wire, G 24V to X1, G0/M COM to RET,
   // Y OUT to the input. Only thermistors, RTDs and resistive inputs are 2-wire sensors (Buddy 2026-12-08)
