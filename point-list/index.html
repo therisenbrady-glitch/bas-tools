@@ -772,7 +772,13 @@ footer{font-size:12px;color:var(--muted)}
   // first guess: fans, cooling and CHW; HW valves and pumps stay on X1 because they must keep working on a trip
   const ltGuess = p => (p.io === 'do' || p.io === 'ao') && /fan|clg|cool|chw|dx|comp/i.test(p.name + ' ' + p.descr) && !/hw|ht|heat|pmp|pump/i.test(p.name);
   // a DI named like a low limit or freezestat opens on its own preset
-  const defDev = p => p.io === 'di' && /lmt|low ?lim|frz|freez|lowtmp|lt ?sw/i.test(p.name + ' ' + p.descr) ? 2 : 0;
+  // an AI reading volts or milliamps is a powered transmitter (CO, NO2, CO2, pressure, humidity...): 3 wire, G 24V to X1, G0/M COM to RET,
+  // Y OUT to the input. Only thermistors, RTDs and resistive inputs are 2-wire sensors (Buddy 2026-12-08)
+  const aiXmtr = p => { const s = p.sig || '', t = (p.name || '') + ' ' + (p.descr || '') + ' ' + (p.dev || '');
+    if (/volt|current|\d\s*-\s*\d+(\.\d+)?\s*(v|vdc|ma)\b|\b(4-20|0-10|2-10|0-5|1-5)\b|\bma\b/i.test(s)) return true;
+    if (/therm|temp|rtd|resist|10k|1k|20k|pt1000|ni1000/i.test(s)) return false;
+    return /\b(co2?|no2|rh)\b|co2|humid|press|static|dp\b|diff ?p|cfm|flow|transmitter|xmtr|\bkw\b|amps?\b/i.test(t) && !/tmp|temp/i.test(t); };
+  const defDev = p => p.io === 'di' && /lmt|low ?lim|frz|freez|lowtmp|lt ?sw/i.test(p.name + ' ' + p.descr) ? 2 : p.io === 'ai' && aiXmtr(p) ? 1 : 0;
   function ltSet(w, on){ const a = on ? 'x1' : 'x3', b = on ? 'x3' : 'x1'; w.lt = !!on; w.x3 = w.x3 || [340, 250];
     w.ends = w.ends.map(e => e === a ? b : e); w.jump = w.jump.map(j => j.map(e => e === a ? b : e)); return w; }
   // geometry: controller strip across the top, device on the right, X1/X2 blocks free
