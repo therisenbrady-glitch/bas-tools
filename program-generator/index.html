@@ -6223,7 +6223,7 @@ async function buildAsp(P){
   const base = P.ctrl.server;  // the plant folder sits at the server root, next to IO Bus
   const I = '    ', meta = `<?xml version="1.0" encoding="UTF-8"?>\n<ObjectSet ExportMode="Standard" Note="TypesFirst" SemanticsFilter="Standard" Version="${xa(P.ctrl.version)}">\n  <MetaInformation>\n    <ExportMode Value="Standard"/>\n    <SemanticsFilter Value="None"/>\n    <RuntimeVersion Value="${xa(P.ctrl.version)}"/>\n    <SourceVersion Value="${xa(P.ctrl.version)}"/>\n    <ServerFullPath Value="${xa(P.ctrl.server)}"/>\n  </MetaInformation>\n`;
   // A program output bound to an object: EBO stores it on the written property with DeltaFilter -1 and
-  // Retransmit 1 (as in a team AS-P plant folder export), not the input-style 0 / 0.
+  // Retransmit 1 (as in a team AS-P plant folder export and backup), not the input-style 0 / 0.
   const refOut = (obj, prop) => ref(obj, prop).replace('DeltaFilter="0"', 'DeltaFilter="-1"').replace('Retransmit="0"', 'Retransmit="1"');
   const wref = name => { const w = P.writer[name]; return w ? refOut(rel(P.reg[name].folder, P.progFolder + '/' + w), name) : null; };
 
@@ -6238,7 +6238,7 @@ async function buildAsp(P){
     const L = [`  <OI NAME="${mname}" TYPE="io.${type}">`, `    <PI Name="ModuleID" Value="${+slot}"/>`];
     bySlot[mname].sort((a, b) => aspChan(P.io[a.name]) - aspChan(P.io[b.name])).forEach(p => {
       const ch = aspChan(P.io[p.name]), wr = P.pointsOnly ? null : P.writer[p.name];
-      const w = wr ? refOut(`../../../${P.progFolder}/${wr}`, p.name) : null;  // IO Bus/SlotNN/point -> server root
+      const w = wr ? ref(`../../../${P.progFolder}/${wr}`, p.name) : null;  // SmartX RequestedValue bindings are 0 / 0 in a team AS-P backup  // IO Bus/SlotNN/point -> server root
       const rq = (attrs) => w ? [`${I}  <PI Name="RequestedValue"${attrs}>`, `${I}    ${w}`, `${I}  </PI>`] : [`${I}  <PI Name="RequestedValue"${attrs}/>`];
       const head = t => `${I}<OI DESCR="${xa(p.descr)}" NAME="${p.name}" TYPE="io.point.${t}">`;
       if (p.io === 'do') L.push(head('DigitalOutput'), `${I}  <PI Name="OutputChannelNumber" Value="${ch}"/>`, ...(w ? rq('') : []), `${I}</OI>`);
