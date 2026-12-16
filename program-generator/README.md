@@ -77,7 +77,15 @@ The reheat choice picks the stock points: `RhtPos` for proportional types, `Rht1
 
 The terminals default to a typical RP-C-12A wiring (SaTmp Ub 1, fan status Ub 2, low limit Ub 3, OA damper Ub 4, HW valve Ub 5 at 10-2 V, CHW valve Ub 6, face & bypass Ub 7, fan DO 1). HtgEna, ClgEna, DehumMode, TimeToStart and the outside air temp are written from the AS-P; HtgEna and ClgEna default to On until something writes them.
 
-**Boiler**: an AS-P with SmartX IO modules. The default panel has DOFC8H relays in slot 3, AO8H in slot 4, UI16 in slot 5, DI16 in slot 6, pilot lights on the second DOFC8H in slot 7; change the modules in step 1 and any terminal in step 4.
+**Boiler**: an AS-P with SmartX IO modules. The default panel has DOFC8 relays in slot 3, AO8 in slot 4, UI16 in slot 5, DI16 in slot 6, pilot lights on the second DOFC8 in slot 7; change the modules in step 1 (the HOA versions, DOFC8H and AO8H, are in the list too) and any terminal in step 4.
+
+How the Boiler file is laid out on the AS-P:
+- The plant gets one folder at the server root (next to IO Bus), named after the unit, holding `Functions`, `Programs`, `Values`, `Alarms`, `Trends` and `Graphics`. Setpoints, calculated values, alarm flags and mode values all go in `Values`.
+- Programs on the AS-P have no `Prog_` prefix (`HwSysEnable`, `HwPumps`, `Boiler1` ...).
+- The SmartX points sit in their modules under IO Bus, with EBO's default module names (`Slot03:DOFC8`).
+- SmartX IO points have no priority array, so each program output is bound to the IO point's **RequestedValue**, not Priority 9. Program inputs read the IO point's Value. Value objects in `Values` keep the usual rule (Priority 9 for anything an operator overrides or more than one thing writes, Value for a status only one program writes).
+- **DefaultOutput** on each SmartX output is what the module drives if it loses the AS-P. It is not a relinquish default. The file leaves every output at 0 (off / 0 %); set each one to its fail-safe position for the job.
+- Analog outputs carry the % unit and their scaling on the point (ElecBottom/TopOfScale in volts against EngBottom/TopOfScale in %). A reverse-acting device gets reversed scaling, not a change in the program. Digital points have an Invert property: check each status reads On when the equipment really runs.
 | Option | Choices |
 |---|---|
 | Boilers | 2, lead/lag · 1 |
@@ -89,7 +97,7 @@ The terminals default to a typical RP-C-12A wiring (SaTmp Ub 1, fan status Ub 2,
 | Lead/lag swap (2 boilers or 2 pumps) | Every N days · On run hours, with run-hour counters (Func_Runtime) |
 | Lag boiler (2 boilers, firing rate) | Stages on load and loop temp · Split: lead fires over the first half of the loop signal, lag over the second |
 | Outside air temp | Sensor wired to the AS-P · From the network (bind by hand) |
-| Checkboxes | Boiler pressure transmitters and high pressure cutout · Boiler alarm contacts · Each boiler's supply temp and HW return temp (monitor only) · OA humidity · Emergency generator status and alarm · Panel pilot lights · Low return water protection (adds Prog_BoilerLowReturn) · 3-way valve holds bypass until the return is warm and cools down after shutdown |
+| Checkboxes | Boiler pressure transmitters and high pressure cutout · Boiler alarm contacts · Each boiler's supply temp and HW return temp (monitor only) · OA humidity · Emergency generator status and alarm · Panel pilot lights · Low return water protection (adds BoilerLowReturn) · 3-way valve holds bypass until the return is warm and cools down after shutdown |
 
 The schedule enable, run-hour swap, split firing, low return ramp and valve cool-down come from the team's newer boiler program set (2026-10-15).
 
@@ -124,7 +132,7 @@ Tick what to trend. The key points start ticked; **Key points**, **All** and **N
 ## Saving
 The dark readout counts points, programs, setpoints, alarms and trends, and says whether the file is ready. Fix anything it lists first.
 - **Programs + points** or **Points only** picks what goes in the file. Points only exports just the field points with their alarms and trends: no programs, values or setpoints. The trend list in step 6 then shows only points.
-- **Save import file** saves `<unit> Complete - import.xml` (or `<unit> Points - import.xml`). The Boiler saves two files: `<unit> IO - import.xml` for the IO Bus and `<unit> Complete - import.xml` for `Application`.
+- **Save import file** saves `<unit> Complete - import.xml` (or `<unit> Points - import.xml`). The Boiler saves two files: `<unit> IO - import.xml` for the IO Bus and `<unit> Complete - import.xml` for the AS-P server root.
 - **Open in Point List Generator** opens this unit's I/O (every point on its terminal with its signal, the spare terminals and the room sensor) in the Point List Generator, for the I/O diagram, point list CSV and wiring packet for the electrician. Whatever was in the Point List Generator before can be put back with its Undo link. Not for the Boiler (SmartX IO on an AS-P).
 - **Save README** saves the plain-text README: options, import steps, IO map, programs, setpoints, mode text, alarms, trends, program-to-program bindings, assumptions to confirm, and the full program listings.
 
@@ -134,7 +142,7 @@ The dark readout counts points, programs, setpoints, alarms and trends, and says
 
 ## Importing into EBO
 The README.txt has the exact steps for the options you picked. In short:
-1. Right-click `<controller>/Application` and choose **Import**, then pick the Complete file. For a VAV box, right-click `Application/Components` instead. For the Boiler, import the IO file into the AS-P's IO Bus first, then the Complete file into `Application`. Folders, points, programs, alarms, trends and the starter graphic come in together, with program inputs and graphic boxes already bound.
+1. Right-click `<controller>/Application` and choose **Import**, then pick the Complete file. For a VAV box, right-click `Application/Components` instead. For the Boiler, import the IO file into the AS-P's IO Bus first, then right-click the AS-P server itself and import the Complete file there. Folders, points, programs, alarms, trends and the starter graphic come in together, with program inputs and graphic boxes already bound.
 2. **Programs arrive uncompiled.** Open each function (`Func_PID`, `Func_Ratio`, `Func_Staging`, `Func_TwoPosition`, whichever are included) and Check and Save it, then do the same for each program. Until then the download to the controller fails with ProgramHasCompilationError.
 
 Every generated program ends with an `E:` line. EBO jumps there on a runtime error (a program without one halts for good); the outputs hold their last value and the program restarts at `Init`, or its first line, after 5 s. Timestamps compared with `Date` are `DateTime` variables, since `Date` stored in a Numeric halts with "Illegal expression type". The boiler and pump day-based rotation timers are local, so a restart starts their count again.
@@ -149,14 +157,15 @@ Test a new option mix on a spare or offline controller first. For the VAV box, i
 |---|---|
 | Inputs / Outputs | Hardware points on their terminals. Room sensor values are bound from the Sensor Bus device. |
 | Components | VAV box only: settings and terminals merged into the stock objects, plus `PerimRad` (Points, Values, Parameters, Programs, Functions, Trends) when the box has radiation |
-| IO Bus | Boiler only, in the separate IO file: the SmartX modules and their points; outputs are written by the programs in `Application/<unit>` |
+| IO Bus | Boiler only, in the separate IO file: the SmartX modules and their points; outputs' RequestedValue is bound to the programs in `<unit>/Programs` |
 | Parameters | Setpoints as value objects with relinquish defaults |
 | Numerics | Values the programs calculate (loads, mode, mode text) |
-| Programs | Only the ones the options need (none with Points only). CV AHU: Prog_Occupancy, Prog_RoomTemp, Prog_RoomSetpoint, Prog_AhuControl, Prog_ControlLoops, Prog_CoolingControl, fan alarms. VAV AHU adds Prog_DischargeSetpoint and Prog_ReliefFan, and uses Prog_RoomTemp only with the return air fallback. Unit Vent: Prog_Occupancy, Prog_RoomTemp, Prog_RoomSetpoint, Prog_UvControl, Prog_UvHeatCool, Prog_OaDamper, Prog_SaFanAlarm, and Prog_CoolingControl with DX. Boiler: Prog_HwSysEnable, Prog_HwPumps, Prog_HwReset, Prog_HwLoops, Prog_BoilerStaging, Prog_BoilerLowReturn (low return option), Prog_Boiler1/2, Prog_PanelLights. VAV box: Prog_RadControl, only with radiation. |
+| Values | Boiler only: setpoints and calculated values in one folder |
+| Programs | Only the ones the options need (none with Points only). CV AHU: Prog_Occupancy, Prog_RoomTemp, Prog_RoomSetpoint, Prog_AhuControl, Prog_ControlLoops, Prog_CoolingControl, fan alarms. VAV AHU adds Prog_DischargeSetpoint and Prog_ReliefFan, and uses Prog_RoomTemp only with the return air fallback. Unit Vent: Prog_Occupancy, Prog_RoomTemp, Prog_RoomSetpoint, Prog_UvControl, Prog_UvHeatCool, Prog_OaDamper, Prog_SaFanAlarm, and Prog_CoolingControl with DX. Boiler (no `Prog_` prefix on the AS-P): HwSysEnable, HwPumps, HwReset, HwLoops, BoilerStaging, BoilerLowReturn (low return option), Boiler1/2, PanelLights. VAV box: Prog_RadControl, only with radiation. |
 | Functions | Func_PID (team standard), Func_Ratio (linear reset, VAV AHU and Unit Vent), Func_Staging (DX stages) and Func_TwoPosition (night heat), as the unit needs. Skipped if the controller already has them. |
 | Alarms | Fan failure, freezestat, smoke, dirty filter, discharge temp, room sensor failure, as the options need; they auto-clear |
 | Trends | The points ticked in step 6, `<Point>Tlog` |
 | Occupancy | OccCmdTs, for binding to the schedule |
-| Graphics | The starter graphic from step 7, named after the unit. On the Boiler it is `Application/<unit>/Graphics`. |
+| Graphics | The starter graphic from step 7, named after the unit. On the Boiler it is `<unit>/Graphics` at the server root. |
 
 Programs follow the team's conventions: EBO Script, EBO 3 SEBA names, program inputs named exactly like the objects that feed them, Goto state machines on `TS` timers, Func_PID called with 9 arguments, and mode text of 32 characters or less.

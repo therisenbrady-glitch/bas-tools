@@ -3795,7 +3795,7 @@ DxRun:
 // lead/standby pumps with flow proof, OA reset of the boiler loop and of the
 // building supply (3-way diverting valve), lead/lag boiler staging with
 // rotation, per-boiler low fire hold and ramp, high pressure cutout, panel lights.
-// Output is two files: IO (into the IO Bus) and Complete (into Application/<unit>).
+// Output is two files: IO (into the IO Bus) and Complete (the plant folder, at the server root).
 const BLR = {
   label: 'Boiler',
   title: 'Hot water boiler plant (AS-P with SmartX IO modules)',
@@ -3866,7 +3866,7 @@ const BLR = {
     const nb = F.N2 ? 2 : 1;
     const v = [
       {folder: 'Inputs', name: 'OaTmp', descr: 'Outside Air Temp (bind to the building OAT)', kind: 'av', unit: 'F', cond: 'OATNET'},
-      {ext: 'NwkScheduling/HWSOcc', name: 'OccCmd', descr: 'HWS Schedule', cond: 'OCC'},
+      {ext: 'Application/NwkScheduling/HWSOcc', name: 'OccCmd', descr: 'HWS Schedule', cond: 'OCC'},
       {folder: 'Numerics', name: 'HwSysEna', descr: 'HW System Enable', kind: 'bv'},
       {folder: 'Numerics', name: 'HwPReq', descr: 'HW Pumps Requested', kind: 'bv'},
       {folder: 'Numerics', name: 'HwFlSts', descr: 'HW Flow Proven', kind: 'bv'},
@@ -3953,15 +3953,15 @@ const BLR = {
   programs(o, F){
     const nb = F.N2 ? 2 : 1;
     const p = [
-      {name: 'Prog_HwSysEnable', descr: 'HW System Enable Program', src: 'ena'},
-      {name: 'Prog_HwPumps', descr: 'HW Pumps Program', src: 'pumps'},
-      {name: 'Prog_HwReset', descr: 'HW Reset Program', src: 'reset'},
-      {name: 'Prog_HwLoops', descr: 'Boiler Firing and Diverting Valve Loops Program', src: 'loops', cond: 'MOD|DIV'},
-      {name: 'Prog_BoilerStaging', descr: 'Boiler Staging Program', src: 'stg'}
+      {name: 'HwSysEnable', descr: 'HW System Enable Program', src: 'ena'},
+      {name: 'HwPumps', descr: 'HW Pumps Program', src: 'pumps'},
+      {name: 'HwReset', descr: 'HW Reset Program', src: 'reset'},
+      {name: 'HwLoops', descr: 'Boiler Firing and Diverting Valve Loops Program', src: 'loops', cond: 'MOD|DIV'},
+      {name: 'BoilerStaging', descr: 'Boiler Staging Program', src: 'stg'}
     ];
-    p.push({name: 'Prog_BoilerLowReturn', descr: 'Boiler Low Return Water Program', src: 'lowrt', cond: 'LOWRT'});
-    for (let i = 1; i <= nb; i++) p.push({name: `Prog_Boiler${i}`, descr: `Boiler ${i} Program`, src: 'blr', vars: {N: i, LOAD: F.SPLIT ? `Blr${i}Load` : 'BlrLoad', LOADSRC: F.SPLIT ? 'Prog_BoilerStaging' : 'Prog_HwLoops'}});
-    p.push({name: 'Prog_PanelLights', descr: 'Panel Lights Program', src: 'lights', cond: 'LIGHTS'});
+    p.push({name: 'BoilerLowReturn', descr: 'Boiler Low Return Water Program', src: 'lowrt', cond: 'LOWRT'});
+    for (let i = 1; i <= nb; i++) p.push({name: `Boiler${i}`, descr: `Boiler ${i} Program`, src: 'blr', vars: {N: i, LOAD: F.SPLIT ? `Blr${i}Load` : 'BlrLoad', LOADSRC: F.SPLIT ? 'BoilerStaging' : 'HwLoops'}});
+    p.push({name: 'PanelLights', descr: 'Panel Lights Program', src: 'lights', cond: 'LIGHTS'});
     return p;
   },
   states(F){
@@ -3978,19 +3978,22 @@ const BLR = {
   importSteps(P){
     const s = [
       `In WorkStation, right-click the AS-P's IO Bus and choose Import. Pick "${P.unit} IO - import.xml". It adds the SmartX modules and their points (modules that already exist are merged by name).`,
-      `Right-click Application and choose Import. Pick "${P.unit} ${P.pointsOnly ? 'Points' : 'Complete'} - import.xml". It adds the ${P.unit} folder.`
+      `Right-click the AS-P server itself (the top of its tree, next to IO Bus) and choose Import. Pick "${P.unit} ${P.pointsOnly ? 'Points' : 'Complete'} - import.xml". It adds the ${P.unit} folder with ${P.pointsOnly ? 'Alarms and Trends' : 'Functions, Programs, Values, Alarms, Trends'}${P.opts.graphic === false ? '' : ' and Graphics'}.`
     ];
+    const outs = P.points.filter(p => p.io === 'do' || p.io === 'ao');
+    if (!P.pointsOnly && outs.length) s.push('SmartX IO points have no priority array, so each program output is bound to its IO point\'s RequestedValue (inputs read Value). Value objects in Values keep the usual rule.');
+    if (outs.length) s.push(`Set DefaultOutput on every SmartX output to its fail-safe position: it is what the module drives if it loses the AS-P (not a relinquish default). The file leaves them at 0 (off / 0 %): ${outs.map(p => p.name).join(', ')}.`);
     if (!P.pointsOnly) s.push(`Programs arrive uncompiled. Open and save ${P.newFns.length ? P.newFns.join(', ') : 'the functions'} first, then each program.`);
-    if (P.F.OCC) s.push(`Make sure Application/NwkScheduling/HWSOcc exists (a digital schedule, On = occupied), or rebind ${[P.F.SCHED ? 'Prog_HwReset.OccCmd' : '', P.F.ENASCH ? 'Prog_HwSysEnable.OccCmd' : ''].filter(Boolean).join(' and ')} to your schedule.`);
-    if (P.F.OATNET) s.push(`Bind ${P.unit}/Inputs/OaTmp to the building OAT.`);
+    if (P.F.OCC) s.push(`Make sure Application/NwkScheduling/HWSOcc exists (a digital schedule, On = occupied), or rebind ${[P.F.SCHED ? 'HwReset.OccCmd' : '', P.F.ENASCH ? 'HwSysEnable.OccCmd' : ''].filter(Boolean).join(' and ')} to your schedule.`);
+    if (P.F.OATNET) s.push(`Bind ${P.unit}/Values/OaTmp to the building OAT.`);
     s.push('Check every output stroke and every status contact before putting the plant in auto.');
     return s;
   },
   assumptions(P){
     const s = ['Sequence and gains are the team\'s usual HWS plant values. Firing loop KP 0.04 / KI 0.0003, diverting valve loop KP 0.05 / KI 0.0005 (starting values, tune on site).',
       P.F.ENASCH ? 'Enabled while the HWSOcc schedule is on and OAT is below HwSysOaTmpLocSpt, and always below HwSysFrzOaTmp; disabled HwSysOaTmpLocDif past those. Pumps keep running HwPCmdDof after the boilers stop.' : 'Enabled below HwSysOaTmpLocSpt; disabled HwSysOaTmpLocDif above it, pumps keep running HwPCmdDof after the boilers stop.',
-      'Boiler loop reset: OA 60 F -> 160 F, OA 0 F -> 200 F (in Prog_HwReset Init).'];
-    if (P.F.DIV) s.push('Building supply reset (in Prog_HwReset Init): occupied 120/135/150/175/200 F and unoccupied 100/120/135/160/185 F at OA 60/45/30/15/0 F. Diverting valve 100 % = all boiler water to the building; verify ports and stroke.');
+      'Boiler loop reset: OA 60 F -> 160 F, OA 0 F -> 200 F (in HwReset Init).'];
+    if (P.F.DIV) s.push('Building supply reset (in HwReset Init): occupied 120/135/150/175/200 F and unoccupied 100/120/135/160/185 F at OA 60/45/30/15/0 F. Diverting valve 100 % = all boiler water to the building; verify ports and stroke.');
     if (P.F.MOD) s.push('Each boiler starts at low fire (BlrFireRateMin), holds BlrLowFireDly after status proves, then is limited to 50 % and 75 % for BlrRampDly each.');
     if (P.F.ONOFF) s.push('Enable only: the boiler\'s own controls fire it. The DDC holds the enable while the boiler loop is below setpoint + BlrOffDif.');
     if (P.F.SPLIT) s.push('Split firing: the lead fires 0-100 % over firing signal 0-50 % and the lag 0-100 % over 50-100 %. The lag is requested once the signal has been at BlrStgUpLoad or more for BlrStgUpDly, and released at BlrStgDnLoad or less for BlrStgDnDly.');
@@ -4007,7 +4010,7 @@ const BLR = {
 };
 
 BLR.src.ena = `' ===========================================================================
-' Prog_HwSysEnable  -  {UNIT} hot water system enable
+' HwSysEnable  -  {UNIT} hot water system enable
 #if ENASCH
 ' The HW system is enabled (system pumps run, boilers may fire) while the
 ' HWSOcc schedule is On and OAT is below HwSysOaTmpLocSpt, and always while
@@ -4019,7 +4022,7 @@ BLR.src.ena = `' ===============================================================
 ' boilers may fire. Above HwSysOaTmpLocSpt + HwSysOaTmpLocDif the boilers
 ' are disabled right away and the pumps keep running for HwPCmdDof.
 #endif
-' HwSysEna -> Prog_BoilerStaging; HwPReq -> Prog_HwPumps.
+' HwSysEna -> BoilerStaging; HwPReq -> HwPumps.
 ' From the team's HWS programs. Names follow EBO 3 SEBA Naming
 ' Convention.
 ' ===========================================================================
@@ -4081,7 +4084,7 @@ PostRun:
 
 BLR.src.pumps = `' ===========================================================================
 #if P2
-' Prog_HwPumps  -  {UNIT} HW system pumps lead/standby and flow proof
+' HwPumps  -  {UNIT} HW system pumps lead/standby and flow proof
 ' The lead runs whenever HwPReq is On, the other is standby. If the lead is
 ' commanded with no current switch status for HwPFofDly, its fail alarm
 ' latches and the standby starts. Fail alarms clear with HwSysAlmRst.
@@ -4095,7 +4098,7 @@ BLR.src.pumps = `' =============================================================
 ' HwFlSts (flow proven, to the boilers) is On while either pump has status
 ' and drops 15 s after both lose it, so a lead swap does not drop the boilers.
 #else
-' Prog_HwPumps  -  {UNIT} HW system pump and flow proof
+' HwPumps  -  {UNIT} HW system pump and flow proof
 ' The pump runs whenever HwPReq is On. Commanded with no current switch
 ' status for HwPFofDly latches its fail alarm (clears with HwSysAlmRst).
 ' HwFlSts (flow proven, to the boilers) is On while the pump has status and
@@ -4109,7 +4112,7 @@ BLR.src.pumps = `' =============================================================
 ' Convention.
 ' ===========================================================================
 
-Numeric Input  HwPReq         ' from Prog_HwSysEnable
+Numeric Input  HwPReq         ' from HwSysEnable
 Numeric Input  HwP1Sts        ' pump 1 current switch, On = running
 #if P2
 Numeric Input  HwP2Sts        ' pump 2 current switch, On = running
@@ -4297,7 +4300,7 @@ Main:
 `;
 
 BLR.src.reset = `' ===========================================================================
-' Prog_HwReset  -  {UNIT} boiler loop${'#'}DIVTXT# reset
+' HwReset  -  {UNIT} boiler loop${'#'}DIVTXT# reset
 ' Boiler loop, straight line, clamped at the ends:
 '     OA 60 F -> 160 F        OA 0 F -> 200 F
 #if DIV
@@ -4421,11 +4424,11 @@ Main:
 
 BLR.src.loops = `' ===========================================================================
 #if MOD&DIV
-' Prog_HwLoops  -  {UNIT} boiler firing loop and 3-way diverting valve loop
+' HwLoops  -  {UNIT} boiler firing loop and 3-way diverting valve loop
 #elif MOD
-' Prog_HwLoops  -  {UNIT} boiler firing loop
+' HwLoops  -  {UNIT} boiler firing loop
 #else
-' Prog_HwLoops  -  {UNIT} 3-way diverting valve loop
+' HwLoops  -  {UNIT} 3-way diverting valve loop
 #endif
 ' Calls Func_PID every scan (9 arguments, steps once per scan).
 #if MOD
@@ -4455,18 +4458,18 @@ BLR.src.loops = `' =============================================================
 
 #if MOD
 Numeric Input  BlrHwSTmp      ' boiler loop supply temp, deg F
-Numeric Input  BlrHwSTmpSpt   ' from Prog_HwReset
-Numeric Input  Blr1Req        ' from Prog_BoilerStaging
+Numeric Input  BlrHwSTmpSpt   ' from HwReset
+Numeric Input  Blr1Req        ' from BoilerStaging
 #if N2
-Numeric Input  Blr2Req        ' from Prog_BoilerStaging
+Numeric Input  Blr2Req        ' from BoilerStaging
 #endif
 #endif
 #if DIV
 Numeric Input  HwSTmp         ' HW supply temp to the building, deg F
-Numeric Input  HwSTmpSpt      ' from Prog_HwReset
-Numeric Input  HwFlSts        ' from Prog_HwPumps, On = flow proven
+Numeric Input  HwSTmpSpt      ' from HwReset
+Numeric Input  HwFlSts        ' from HwPumps, On = flow proven
 #if VLVPRT
-Numeric Input  HwSysEna       ' from Prog_HwSysEnable
+Numeric Input  HwSysEna       ' from HwSysEnable
 Numeric Input  HwRTmp         ' HW return temp from the building, deg F
 Numeric Input  HwRTmpMin      ' valve opens to the building above this return, deg F
 Numeric Input  HwVlvCoolDly   ' valve cool-down after the system disables, s
@@ -4549,7 +4552,7 @@ Main:
 
 BLR.src.stg = `' ===========================================================================
 #if N2
-' Prog_BoilerStaging  -  {UNIT} boiler lead/lag, staging and rotation
+' BoilerStaging  -  {UNIT} boiler lead/lag, staging and rotation
 ' Boilers are allowed when HwSysEna is On and HW flow is proven (HwFlSts).
 '   Off      Lead starts when BlrHwSTmp drops BlrOnDif below BlrHwSTmpSpt.
 #if SPLIT
@@ -4588,7 +4591,7 @@ BLR.src.stg = `' ===============================================================
 #endif
 ' HwSysSts: 1 OFF   2 LEAD BOILER   3 LEAD + LAG BOILER
 #else
-' Prog_BoilerStaging  -  {UNIT} boiler request
+' BoilerStaging  -  {UNIT} boiler request
 ' The boiler is allowed when HwSysEna is On and HW flow is proven (HwFlSts).
 ' It is requested when BlrHwSTmp drops BlrOnDif below BlrHwSTmpSpt and
 ' released BlrOffDif above it.
@@ -4607,10 +4610,10 @@ BLR.src.stg = `' ===============================================================
 ' Convention.
 ' ===========================================================================
 
-Numeric Input  HwSysEna       ' from Prog_HwSysEnable
-Numeric Input  HwFlSts        ' from Prog_HwPumps, On = flow proven
+Numeric Input  HwSysEna       ' from HwSysEnable
+Numeric Input  HwFlSts        ' from HwPumps, On = flow proven
 Numeric Input  BlrHwSTmp      ' boiler loop supply temp, deg F
-Numeric Input  BlrHwSTmpSpt   ' from Prog_HwReset
+Numeric Input  BlrHwSTmpSpt   ' from HwReset
 Numeric Input  BlrOnDif       ' lead on this far below setpoint, deg F
 Numeric Input  BlrOffDif      ' all off this far above setpoint, deg F
 #if ROTHRS
@@ -4618,12 +4621,12 @@ Numeric Input  Blr1Sts        ' boiler 1 burner status, On = firing
 #endif
 #if N2
 #if MOD
-Numeric Input  BlrLoad        ' from Prog_HwLoops, 0-100 %
+Numeric Input  BlrLoad        ' from HwLoops, 0-100 %
 #endif
-Numeric Input  Blr1Avl        ' from Prog_Boiler1, On = available
-Numeric Input  Blr2Avl        ' from Prog_Boiler2, On = available
-Numeric Input  Blr1Md         ' from Prog_Boiler1, 6 = proven and released
-Numeric Input  Blr2Md         ' from Prog_Boiler2, 6 = proven and released
+Numeric Input  Blr1Avl        ' from Boiler1, On = available
+Numeric Input  Blr2Avl        ' from Boiler2, On = available
+Numeric Input  Blr1Md         ' from Boiler1, 6 = proven and released
+Numeric Input  Blr2Md         ' from Boiler2, 6 = proven and released
 #if ROTHRS
 Numeric Input  Blr2Sts        ' boiler 2 burner status, On = firing
 #endif
@@ -4652,17 +4655,17 @@ Numeric Input  Blr2Pres       ' boiler 2 pressure, psi
 #endif
 Numeric Input  HwSysPrHlmt    ' boilers off above this pressure, psi
 #endif
-Numeric Output Blr1Req        ' to Prog_Boiler1
+Numeric Output Blr1Req        ' to Boiler1
 #if N2
-Numeric Output Blr2Req        ' to Prog_Boiler2
+Numeric Output Blr2Req        ' to Boiler2
 Numeric Output BlrLd          ' selected lead boiler, 1 or 2
 #if ROTHRS
 Numeric Output BlrLdHrs       ' lead boiler run hours since the last swap, h
 #else
 #endif
 #if SPLIT
-Numeric Output Blr1Load       ' to Prog_Boiler1, firing signal 0-100 %
-Numeric Output Blr2Load       ' to Prog_Boiler2, firing signal 0-100 %
+Numeric Output Blr1Load       ' to Boiler1, firing signal 0-100 %
+Numeric Output Blr2Load       ' to Boiler2, firing signal 0-100 %
 #endif
 #endif
 Numeric Output HwSysSts       ' plant mode number, see above
@@ -4918,12 +4921,12 @@ Main:
 `;
 
 BLR.src.lowrt = `' ===========================================================================
-' Prog_BoilerLowReturn  -  {UNIT} low return water protection
+' BoilerLowReturn  -  {UNIT} low return water protection
 ' Keeps cold return water from condensing in the boilers. When a boiler is
 ' firing and HwRTmp is below BlrLowRtTmp, the firing limit BlrRtLmt drops
 ' to low fire (BlrFireRateMin) and rises BlrLowRtStep every BlrLowRtDly.
 ' It clears to 100 % once HwRTmp is 5 F above BlrLowRtTmp, and resets when
-' no boiler is firing. BlrRtLmt -> each Prog_Boiler, which holds its
+' no boiler is firing. BlrRtLmt -> each Boiler, which holds its
 ' firing rate at or below it (never below low fire).
 ' After the team's boiler low temp and ramp programs (Buddy, 2026-10-15).
 ' Names follow EBO 3 SEBA Naming Convention.
@@ -4979,7 +4982,7 @@ Main:
 `;
 
 BLR.src.blr = `' ===========================================================================
-' Prog_Boiler{N}  -  {UNIT} boiler {N} enable${'#'}MODTXT#, fail and alarm
+' Boiler{N}  -  {UNIT} boiler {N} enable${'#'}MODTXT#, fail and alarm
 #if MOD
 ' When Blr{N}Req comes on, Blr{N}Ena closes with the firing rate at low fire
 ' (BlrFireRateMin). Once burner status proves, the boiler holds low fire
@@ -4988,7 +4991,7 @@ BLR.src.blr = `' ===============================================================
 ' enabled.
 #if LOWRT
 ' While the return water is cold the firing rate is also held to BlrRtLmt
-' (from Prog_BoilerLowReturn).
+' (from BoilerLowReturn).
 #endif
 #else
 ' When Blr{N}Req comes on, Blr{N}Ena closes and the boiler's own controls
@@ -5016,7 +5019,7 @@ BLR.src.blr = `' ===============================================================
 ' Convention.
 ' ===========================================================================
 
-Numeric Input  Blr{N}Req          ' from Prog_BoilerStaging
+Numeric Input  Blr{N}Req          ' from BoilerStaging
 Numeric Input  Blr{N}Sts          ' burner status from the boiler, On = firing
 #if BALM
 Numeric Input  Blr{N}Alm          ' boiler alarm contact, On = in alarm
@@ -5024,7 +5027,7 @@ Numeric Input  Blr{N}Alm          ' boiler alarm contact, On = in alarm
 #if MOD
 Numeric Input  {LOAD}          ' from {LOADSRC}, 0-100 %
 #if LOWRT
-Numeric Input  BlrRtLmt         ' from Prog_BoilerLowReturn, firing limit %
+Numeric Input  BlrRtLmt         ' from BoilerLowReturn, firing limit %
 #endif
 Numeric Input  BlrFireRateMin   ' low fire signal, %
 Numeric Input  BlrLowFireDly    ' low fire hold after status proves, s
@@ -5038,7 +5041,7 @@ Numeric Output Blr{N}FireRate     ' firing rate, 0-100 %
 #endif
 Numeric Output Blr{N}Fof          ' fail alarm
 Numeric Output Blr{N}Fon          ' running with enable off (in hand) alarm
-Numeric Output Blr{N}Avl          ' to Prog_BoilerStaging, On = available
+Numeric Output Blr{N}Avl          ' to BoilerStaging, On = available
 Numeric Output Blr{N}Md           ' mode number, see above
 
 Init:
@@ -5212,7 +5215,7 @@ StAlarm:
 `.replace(`${'#'}MODTXT#`, '');
 
 BLR.src.lights = `' ===========================================================================
-' Prog_PanelLights  -  {UNIT} boiler panel pilot lights
+' PanelLights  -  {UNIT} boiler panel pilot lights
 '   HwSysEnaLt     HEATING SYSTEM ENABLED
 '   Blr1AlmLt      BOILER-1 ALARM (fail, in hand${'#'}BA#)
 #if N2
@@ -5231,25 +5234,25 @@ BLR.src.lights = `' ============================================================
 ' Convention.
 ' ===========================================================================
 
-Numeric Input  HwSysEna        ' from Prog_HwSysEnable
+Numeric Input  HwSysEna        ' from HwSysEnable
 #if BALM
 Numeric Input  Blr1Alm         ' boiler 1 burner alarm
 #endif
-Numeric Input  Blr1Fof         ' from Prog_Boiler1
-Numeric Input  Blr1Fon         ' from Prog_Boiler1
+Numeric Input  Blr1Fof         ' from Boiler1
+Numeric Input  Blr1Fon         ' from Boiler1
 #if N2
 #if BALM
 Numeric Input  Blr2Alm         ' boiler 2 burner alarm
 #endif
-Numeric Input  Blr2Fof         ' from Prog_Boiler2
-Numeric Input  Blr2Fon         ' from Prog_Boiler2
+Numeric Input  Blr2Fof         ' from Boiler2
+Numeric Input  Blr2Fon         ' from Boiler2
 #endif
-Numeric Input  HwP1Fof         ' from Prog_HwPumps
+Numeric Input  HwP1Fof         ' from HwPumps
 #if P2
-Numeric Input  HwP2Fof         ' from Prog_HwPumps
+Numeric Input  HwP2Fof         ' from HwPumps
 #endif
 #if PRES
-Numeric Input  HwSysPrHalm     ' from Prog_BoilerStaging
+Numeric Input  HwSysPrHalm     ' from BoilerStaging
 #endif
 Numeric Output HwSysEnaLt      ' heating system enabled light
 Numeric Output Blr1AlmLt       ' boiler 1 alarm light
@@ -5567,7 +5570,7 @@ function plan(tpl, opts, ctrl, io, sig, edits){
   opts = fixOpts(tpl, opts);
   const F = tpl.flags(opts);
   const root = tpl.root || null;  // one component folder (add-ons to a stock application)
-  const asp = tpl.platform === 'asp';  // AS-P: everything in Application/<unit>, field points on the IO Bus
+  const asp = tpl.platform === 'asp';  // AS-P: one plant folder at the server root, field points on the IO Bus
   const unit = (opts.unit || tpl.label).trim() || tpl.label;
   const uf = asp ? unit.replace(/[\\/:*?"<>|]+/g, '-') + '/' : '';
   // Inside it, the stock component layout: Points, Values, Parameters, Programs, Functions, Alarms, Trends.
@@ -5608,7 +5611,7 @@ function plan(tpl, opts, ctrl, io, sig, edits){
   // object registry by name
   const reg = {};
   const ptUnit = p => p.io === 'ai' ? 'F' : p.io === 'ao' ? '%' : p.io === 'vi' ? p.unit || 'none' : 'none';
-  points.forEach(p => { reg[p.name] = {kind: 'point', stock: !!p.stock, folder: p.stock ? 'Components/' + p.stock : asp ? '../IO Bus/' + aspModule(ctrl, io[p.name]) : root ? sub('Points') : (/^(ai|vi|di)$/.test(p.io) ? 'Inputs' : 'Outputs'), p, unit: ptUnit(p)}; });
+  points.forEach(p => { reg[p.name] = {kind: 'point', stock: !!p.stock, folder: p.stock ? 'Components/' + p.stock : asp ? 'IO Bus/' + aspModule(ctrl, io[p.name]) : root ? sub('Points') : (/^(ai|vi|di)$/.test(p.io) ? 'Inputs' : 'Outputs'), p, unit: ptUnit(p)}; });
   const issues = customIssues.slice();
   values.forEach(v => {
     if (v.ext) {
@@ -5619,7 +5622,7 @@ function plan(tpl, opts, ctrl, io, sig, edits){
       return;
     }
     if (v.stock) { reg[v.name] = {kind: 'value', stock: true, folder: 'Components/' + v.stock, v, unit: v.unit || 'none'}; return; }
-    reg[v.name] = {kind: 'value', folder: root ? sub(v.param || v.folder === 'Parameters' ? 'Parameters' : 'Values') : uf + v.folder, v, unit: v.unit || 'none'};
+    reg[v.name] = {kind: 'value', folder: root ? sub(v.param || v.folder === 'Parameters' ? 'Parameters' : 'Values') : asp ? uf + 'Values' : uf + v.folder, v, unit: v.unit || 'none'};
   });
   // Objects the controller already has are reused: not re-created, programs bind to them where they are.
   const ex = root ? {} : (ctrl.existing || {});
@@ -5654,7 +5657,7 @@ function plan(tpl, opts, ctrl, io, sig, edits){
   const newFns = fns.filter(f => !ex[f]);
   const pidFolder = ex.Func_PID || null;
   // program outputs that would have to write into an object that already exists: bind by hand
-  const manual = Object.keys(writer).filter(n => reg[n].reused).map(n => `${reg[n].folder}/${n}: bind ${reg[n].kind === 'point' && reg[n].p.io !== 'ai' && reg[n].p.io !== 'vi' && reg[n].p.io !== 'di' ? 'Priority 9' : 'Value'} to ${writer[n]}.${n}`);
+  const manual = Object.keys(writer).filter(n => reg[n].reused).map(n => `${reg[n].folder}/${n}: bind ${reg[n].kind === 'point' && reg[n].p.io !== 'ai' && reg[n].p.io !== 'vi' && reg[n].p.io !== 'di' ? (asp ? 'RequestedValue' : 'Priority 9') : 'Value'} to ${writer[n]}.${n}`);
   // terminal problems
   const ioIssues = [];
   const seen = {};
@@ -5951,7 +5954,7 @@ function readme(P, tpl){
   L.push('  Check every point\'s terminal and scaling against the drawings before auto.', '');
   if (P.opts.graphic !== false && !P.root) {
     L.push('STARTER GRAPHIC');
-    wrap(`${P.asp ? P.uf : ''}Graphics/${P.unit} is a plain page with every ${P.pointsOnly ? 'point' : 'point and value'} in this file as a bound value box, in Inputs, Outputs${P.pointsOnly ? '' : ', Status and Setpoints'} panels. Click a box to command it (outputs and values at priority 8${P.asp ? '' : ', inputs out of service'}). Draw the unit around the boxes in Graphics Editor and delete what you don't need.`, 70).forEach(l => L.push('  ' + l));
+    wrap(`${P.asp ? P.uf : ''}Graphics/${P.unit} is a plain page with every ${P.pointsOnly ? 'point' : 'point and value'} in this file as a bound value box, in Inputs, Outputs${P.pointsOnly ? '' : ', Status and Setpoints'} panels. ${P.asp ? 'Click a value box to command it at priority 8. SmartX IO points have no priority array; the programs drive their RequestedValue.' : 'Click a box to command it (outputs and values at priority 8, inputs out of service).'} Draw the unit around the boxes in Graphics Editor and delete what you don't need.`, 70).forEach(l => L.push('  ' + l));
     L.push('');
   }
   if (P.clashes.length) { L.push('PROGRAMS ALREADY IN THIS CONTROLLER (rename or delete them before importing)'); L.push('  ' + P.clashes.join(', '), ''); }
@@ -5966,7 +5969,7 @@ function readme(P, tpl){
       + (p.io === 'vi' ? ` (${(p.range || [0, 100]).join('-')} ${UNIT_TXT[p.unit || 'none']} = 0-${p.etop || 10} V)` : '')
       + (p.io === 'di' && p.text === 'alarm' ? ' (On = tripped)' : p.io === 'di' && p.text === 'dirty' ? ' (Closed = dirty)' : '')));
   L.push('');
-  L.push(`PROGRAMS (${P.ctrl.name}/Application/${P.progFolder})`);
+  L.push(P.asp ? `PROGRAMS (${P.ctrl.server}/${P.progFolder})` : `PROGRAMS (${P.ctrl.name}/Application/${P.progFolder})`);
   if (P.pointsOnly) L.push('  None (points-only export).');
   P.progs.forEach(p => L.push('  ' + pad(p.name, 26) + p.descr));
   P.fns.forEach(f => L.push('  ' + pad(f, 26) + (FUNCS[f] ? FUNCS[f].descr : 'team function') + ', in ' + P.fnAt[f]));
@@ -6174,11 +6177,13 @@ ${binds.map(([n]) => GFX_REF_T(n)).join('\n')}
 const ASP_MODS = {
   UI16: {kind: 'UI', n: 16, label: 'UI-16 (universal inputs)'},
   DI16: {kind: 'DI', n: 16, label: 'DI-16 (digital inputs)'},
-  DOFC8H: {kind: 'DO', n: 8, label: 'DO-FC-8 (relay outputs)'},
-  AO8H: {kind: 'AO', n: 8, label: 'AO-8 (0-10 V outputs)'}
+  DOFC8: {kind: 'DO', n: 8, label: 'DO-FC-8 (relay outputs)'},
+  DOFC8H: {kind: 'DO', n: 8, label: 'DO-FC-8-H (relay outputs, HOA)'},
+  AO8: {kind: 'AO', n: 8, label: 'AO-8 (0-10 V outputs)'},
+  AO8H: {kind: 'AO', n: 8, label: 'AO-8-H (0-10 V outputs, HOA)'}
 };
 // The team's usual HWS panel: the boiler template's default terminals sit on these.
-const ASP_DEFAULT_MODS = [{slot: 3, type: 'DOFC8H'}, {slot: 4, type: 'AO8H'}, {slot: 5, type: 'UI16'}, {slot: 6, type: 'DI16'}, {slot: 7, type: 'DOFC8H'}];
+const ASP_DEFAULT_MODS = [{slot: 3, type: 'DOFC8'}, {slot: 4, type: 'AO8'}, {slot: 5, type: 'UI16'}, {slot: 6, type: 'DI16'}, {slot: 7, type: 'DOFC8'}];
 const s2 = n => String(n).padStart(2, '0');
 function aspCtrl(server, modules){
   const mods = (modules || []).filter(m => ASP_MODS[m.type] && +m.slot >= 1 && +m.slot <= 99)
@@ -6196,7 +6201,7 @@ function aspModule(ctrl, term){
 }
 const aspChan = term => +(/(\d+)$/.exec(term || '') || [0, 0])[1];
 
-// Team Func_PID (unchanged), for the AS-P copy in Application/<unit>/Functions.
+// Team Func_PID (unchanged), for the AS-P copy in <plant folder>/Functions.
 const PID_CODE = "'RETURNS SIGNAL FROM 0 TO 100\n' Func_PID  -  team standard PID Script Function, as supplied by Buddy 2026-10-05.\n' Unchanged except these header comments. Called with 9 args\n' (no LsTm), so DLTm = 1 and it steps once per scan.\n\nArg 1 CV ' Controlled Variable (Sensor)\nArg 2 SP ' Setpoint\nArg 3 KP ' Proportional Gain - Constant\nArg 4 KI ' Integral Gain - Constant\nArg 5 KD ' Derivative Gain - Constant\nArg 6 Bias ' Initial Output Value When No Error Exists\nArg 7 Actn ' Directional Relationship Of CV And Output Capacity (1=DA 0=RA)\nArg 8 LErr ' Error From Previous Scan - Returned To Calling Program\nArg 9 Intg ' Integral Value - Returned To Calling Program\nArg 10 LsTm ' Last Time The Function Was Called - Returned To Calling Program\nNumeric Err ' Difference Between SP And CV\nNumeric DLTm ' Difference Between Current Time And LsTm\nNumeric Op ' Output Capacity (0-1) - Returned To Calling Program\nNumeric Outpt\n\nIf (passed(10)) then\n  DLTm = maximum((Date - LsTm), Scan + 0.0001)\n  LsTm = Date\nElse\n  DLTm = 1\nEndif\nErr = ((CV - SP) * (Actn = 1)) + ((SP - CV) * (Actn = 0))\nOp = maximum(minimum(((KP * Err) + (KI * Intg) + (KD * ((Err - LErr) / DLTm)) + Bias), 1), 0)\nIntg = Intg + (Err * DLTm * (((Op < 1) or (Err < 0)) and ((Op > 0) or (Err > 0))))\nLErr = Err\nOutpt = Op * 100\nReturn (Outpt)\n";
 
 // AS-P Script code lives as escaped PEObject text (not gzipped like the MP CodeFile).
@@ -6213,11 +6218,14 @@ const dbl = x => { const b = new DataView(new ArrayBuffer(8)); b.setFloat64(0, +
 
 async function buildAsp(P){
   const U = n => { const r = P.reg[n]; return r ? UNITS[r.unit] || UNITS.none : UNITS.none; };
-  const base = `${P.ctrl.server}/Application`;
+  const base = P.ctrl.server;  // the plant folder sits at the server root, next to IO Bus
   const I = '    ', meta = `<?xml version="1.0" encoding="UTF-8"?>\n<ObjectSet ExportMode="Standard" Note="TypesFirst" SemanticsFilter="Standard" Version="${xa(P.ctrl.version)}">\n  <MetaInformation>\n    <ExportMode Value="Standard"/>\n    <SemanticsFilter Value="None"/>\n    <RuntimeVersion Value="${xa(P.ctrl.version)}"/>\n    <SourceVersion Value="${xa(P.ctrl.version)}"/>\n    <ServerFullPath Value="${xa(P.ctrl.server)}"/>\n  </MetaInformation>\n`;
   const wref = name => { const w = P.writer[name]; return w ? ref(rel(P.reg[name].folder, P.progFolder + '/' + w), name) : null; };
 
   // ---- IO file: modules on the IO Bus, outputs written by the programs ----
+  // SmartX IO points have no priority array: a program output binds to the point's
+  // RequestedValue (Value is the module's reading back). DefaultOutput is what the module
+  // drives when it loses the AS-P, not a relinquish default.
   const bySlot = {};
   P.points.forEach(p => { const t = P.io[p.name]; const m = aspModule(P.ctrl, t); if (m === 'Unassigned') return; (bySlot[m] = bySlot[m] || []).push(p); });
   const ioMods = Object.keys(bySlot).sort().map(mname => {
@@ -6225,17 +6233,17 @@ async function buildAsp(P){
     const L = [`  <OI NAME="${mname}" TYPE="io.${type}">`, `    <PI Name="ModuleID" Value="${+slot}"/>`];
     bySlot[mname].sort((a, b) => aspChan(P.io[a.name]) - aspChan(P.io[b.name])).forEach(p => {
       const ch = aspChan(P.io[p.name]), wr = P.pointsOnly ? null : P.writer[p.name];
-      const w = wr ? ref(`../../../Application/${P.progFolder}/${wr}`, p.name) : null;  // IO Bus/SlotNN/point -> server root
-      const val = (attrs) => w ? [`${I}  <PI Name="Value"${attrs}>`, `${I}    ${w}`, `${I}  </PI>`] : [`${I}  <PI Name="Value"${attrs}/>`];
+      const w = wr ? ref(`../../../${P.progFolder}/${wr}`, p.name) : null;  // IO Bus/SlotNN/point -> server root
+      const rq = (attrs) => w ? [`${I}  <PI Name="RequestedValue"${attrs}>`, `${I}    ${w}`, `${I}  </PI>`] : [`${I}  <PI Name="RequestedValue"${attrs}/>`];
       const head = t => `${I}<OI DESCR="${xa(p.descr)}" NAME="${p.name}" TYPE="io.point.${t}">`;
-      if (p.io === 'do') L.push(head('DigitalOutput'), `${I}  <PI Name="OutputChannelNumber" Value="${ch}"/>`, ...(w ? val('') : []), `${I}</OI>`);
+      if (p.io === 'do') L.push(head('DigitalOutput'), `${I}  <PI Name="OutputChannelNumber" Value="${ch}"/>`, ...(w ? rq('') : []), `${I}</OI>`);
       else if (p.io === 'ao') {
         const s = P.sig[p.name] || p.sig || '0-10';
         const [eb, et, gb, gt] = {'0-10': [0, 10, 0, 100], '2-10': [2, 10, 0, 100], '10-0': [0, 10, 100, 0], '10-2': [2, 10, 100, 0]}[s];
         L.push(head('VoltageOutput'), `${I}  <PI Name="DefaultOutput" Unit="0x200001" Value="${p.def != null ? p.def : 0}"/>`);
         if (eb) L.push(`${I}  <PI Name="ElecBottomOfScale" Value="${eb}"/>`);
         L.push(`${I}  <PI Name="ElecTopOfScale" Value="${et}"/>`, `${I}  <PI Name="EngBottomOfScale" Unit="0x200001" Value="${gb}"/>`, `${I}  <PI Name="EngTopOfScale" Unit="0x200001" Value="${gt}"/>`,
-          `${I}  <PI Name="LogArray" Unit="0x200001"/>`, `${I}  <PI Name="OutputChannelNumber" Value="${ch}"/>`, `${I}  <PI Name="RequestedValue" Unit="0x200001"/>`, ...val(' Unit="0x200001"'), `${I}</OI>`);
+          `${I}  <PI Name="LogArray" Unit="0x200001"/>`, `${I}  <PI Name="OutputChannelNumber" Value="${ch}"/>`, ...rq(' Unit="0x200001"'), `${I}  <PI Name="Value" Unit="0x200001"/>`, `${I}</OI>`);
       } else if (p.io === 'ai') L.push(head('TemperatureInput'), `${I}  <PI Name="InputChannelNumber" Value="${ch}"/>`, `${I}  <PI Name="ThermistorType" Value="1"/>`, `${I}  <PI Name="Threshold" Value="${p.name === 'OaTmp' ? '0.277778' : '0.111111'}"/>`, `${I}</OI>`);
       else if (p.io === 'vi') {
         const u = UNITS[p.unit || 'none'], [lo, hi] = p.range || [0, 100];
@@ -6249,7 +6257,7 @@ async function buildAsp(P){
   });
   const io = `${meta}<ExportedObjects>\n${ioMods.join('\n')}\n</ExportedObjects>\n\n</ObjectSet>\n`;
 
-  // ---- Complete file: Application/<unit> ----
+  // ---- Complete file: the plant folder at the server root (Functions, Programs, Values, Alarms, Trends, Graphics) ----
   const types = [], fnObjs = [], progObjs = [];
   for (const f of P.newFns) {
     const lib = f === 'Func_PID' ? {code: PID_CODE, descr: 'PID Loop'} : FUNCS[f];
@@ -6321,8 +6329,7 @@ async function buildAsp(P){
   if (gfx) types.push(gfx.type);
   const folder = (name, items, keep) => items.length || keep ? [`   <OI NAME="${xa(name)}" TYPE="system.base.Folder">`, ...items, '   </OI>'].join('\n') : null;
   const body = [`  <OI NAME="${xa(P.uf.slice(0, -1))}" TYPE="system.base.Folder">`,
-    folder('Functions', fnObjs), folder('Programs', progObjs),
-    folder('Inputs', folders.Inputs || []), folder('Numerics', folders.Numerics || []), folder('Parameters', folders.Parameters || []),
+    folder('Functions', fnObjs), folder('Programs', progObjs), folder('Values', folders.Values || []),
     folder('Alarms', alarmObjs), folder('Trends', trendObjs.concat([chart, list].filter(Boolean))), gfx ? folder('Graphics', [gfx.oi]) : null, '  </OI>'].filter(Boolean).join('\n');
   const complete = `${meta}  <Types>\n${types.join('\n')}\n  </Types>\n<ExportedObjects>\n${body}\n</ExportedObjects>\n\n</ObjectSet>\n`;
   return {io, complete};
