@@ -111,7 +111,7 @@ Terminals are assigned automatically:
 
 **Set terminals from a point list** (below the table) opens a job file from the Point List Generator or a Picture Reader file and puts each point on the terminal the list gives it, matched by point name (capitals ignored), with AO signals (2-10, 10-2...) taken from the list's notes. Names spelled differently (TmpLowLmt for TmpLlmt, FaceBypDprPos for FbDprPos) are matched by the same type and a similar name or description, and listed as "matched by similar name, check". Points the list doesn't have keep their automatic terminal; list points the unit doesn't have are named so you can add them under **Add a point**.
 
-You can change any terminal from its menu. Analog outputs also have a signal menu: 0-10, 2-10, 10-0 or 10-2 V. A red row means that point has no terminal, or two points share one. For example, face & bypass plus a return fan needs 11 universal points, and an MP-C-18B has only 10 Ub. **Reassign terminals automatically** starts the assignment over.
+You can change any terminal from its menu. Analog outputs also have a signal menu: 0-10, 2-10, 10-0 or 10-2 V, and on the Boiler also 4-20 or 20-4 mA (the AO-8 point becomes a current output, for burner firing signals). A red row means that point has no terminal, or two points share one. For example, face & bypass plus a return fan needs 11 universal points, and an MP-C-18B has only 10 Ub. **Reassign terminals automatically** starts the assignment over.
 
 ### Add a point
 Below the terminal table, **Add a point** covers anything the options don't: a name (SEBA style, like `HwSTmp`), a description, and the type:

@@ -5920,8 +5920,10 @@ function stockXml(P){
 
 // ---------- README ----------
 const UNIT_TXT = {cfmv: 'cfm', F: 'F', dF: 'F', '%': '%', s: 's', min: 'min', h: 'h', inwc: 'in. w.c.', ppm: 'ppm', cfm: 'cfm', psi: 'psi', rh: '%RH', none: ''};
+// 4-20 / 20-4 mA: SmartX AO-8 current outputs (AS-P only)
+const SIG_MA = s => s === '4-20' || s === '20-4';
 function ioLabel(p, P){
-  if (p.io === 'ao') return 'AO ' + (P.sig[p.name] || p.sig || '0-10') + 'V';
+  if (p.io === 'ao') { const s = P.sig[p.name] || p.sig || '0-10'; return 'AO ' + s + (SIG_MA(s) ? 'mA' : 'V'); }
   if (p.io === 'vi') return `AI 0-${p.etop || 10}V`;
   return {ai: 'AI 10k', di: 'DI', do: 'DO'}[p.io];
 }
@@ -6239,8 +6241,8 @@ async function buildAsp(P){
       if (p.io === 'do') L.push(head('DigitalOutput'), `${I}  <PI Name="OutputChannelNumber" Value="${ch}"/>`, ...(w ? rq('') : []), `${I}</OI>`);
       else if (p.io === 'ao') {
         const s = P.sig[p.name] || p.sig || '0-10';
-        const [eb, et, gb, gt] = {'0-10': [0, 10, 0, 100], '2-10': [2, 10, 0, 100], '10-0': [0, 10, 100, 0], '10-2': [2, 10, 100, 0]}[s];
-        L.push(head('VoltageOutput'), `${I}  <PI Name="DefaultOutput" Unit="0x200001" Value="${p.def != null ? p.def : 0}"/>`);
+        const [eb, et, gb, gt] = {'0-10': [0, 10, 0, 100], '2-10': [2, 10, 0, 100], '10-0': [0, 10, 100, 0], '10-2': [2, 10, 100, 0], '4-20': [4, 20, 0, 100], '20-4': [4, 20, 100, 0]}[s];
+        L.push(head(SIG_MA(s) ? 'CurrentOutput' : 'VoltageOutput'), `${I}  <PI Name="DefaultOutput" Unit="0x200001" Value="${p.def != null ? p.def : 0}"/>`);
         if (eb) L.push(`${I}  <PI Name="ElecBottomOfScale" Value="${eb}"/>`);
         L.push(`${I}  <PI Name="ElecTopOfScale" Value="${et}"/>`, `${I}  <PI Name="EngBottomOfScale" Unit="0x200001" Value="${gb}"/>`, `${I}  <PI Name="EngTopOfScale" Unit="0x200001" Value="${gt}"/>`,
           `${I}  <PI Name="LogArray" Unit="0x200001"/>`, `${I}  <PI Name="OutputChannelNumber" Value="${ch}"/>`, ...rq(' Unit="0x200001"'), `${I}  <PI Name="Value" Unit="0x200001"/>`, `${I}</OI>`);
@@ -6497,7 +6499,7 @@ async function buildAsp(P){
       const opts = c.terms.filter(x => termCaps(x)[p.io] && !(c.usedTerms || {})[x]);
       const dup = t && taken[t].length > 1;
       let cell = `<select data-io="${p.name}" aria-label="${p.name} terminal"><option value="">–</option>${opts.map(x => `<option ${x === t ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
-      if (p.io === 'ao') cell += ` <select data-sig="${p.name}" aria-label="${p.name} signal">${['0-10', '2-10', '10-0', '10-2'].map(s => `<option value="${s}" ${(SIG()[p.name] || p.sig || '0-10') === s ? 'selected' : ''}>${s} V</option>`).join('')}</select>`;
+      if (p.io === 'ao') cell += ` <select data-sig="${p.name}" aria-label="${p.name} signal">${['0-10', '2-10', '10-0', '10-2'].concat(c.asp ? ['4-20', '20-4'] : []).map(s => `<option value="${s}" ${(SIG()[p.name] || p.sig || '0-10') === s ? 'selected' : ''}>${s} ${SIG_MA(s) ? 'mA' : 'V'}</option>`).join('')}</select>`;
       return `<tr class="${!t || dup || bad.has(p.name) ? 'err' : ''}"><td class="nm">${p.name}${p.custom ? '<span class="mine">added</span>' : ''}</td><td class="ds">${esc(p.descr)}</td><td><span class="tag">${p.io === 'vi' && p.etop ? `AI 0-${p.etop} V` : IOLBL[p.io]}</span></td><td>${cell}</td></tr>`;
     }).join('');
     const free = c.terms.filter(x => !(c.usedTerms || {})[x]).length;
