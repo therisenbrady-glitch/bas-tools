@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network map builder</title>
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mut:light-dark(#5a626d,#9aa4b0);--line:light-dark(#dfe3e8,#2a313b);--panel:light-dark(#f4f6f8,#161b22);--field:light-dark(#ffffff,#0e1116);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a;--warn:light-dark(#c0170f,#ff6b63)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.home{display:block;padding-top:10px;font:600 12.5px/1.2 system-ui,-apple-system,sans-serif;color:var(--mut);text-decoration:none}
+h1{font-weight:800;font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0}
+h2{font-weight:800;font-size:20px;margin:0}
+.band{padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+header{padding-top:12px;padding-bottom:14px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;border-bottom:6px solid var(--ink)}
+header p{margin:6px 0 0;color:var(--mut);font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.btn,select,input,textarea{font:inherit;color:inherit}
+button,.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:2px solid var(--ink);background:var(--bg);cursor:pointer;font-weight:600;font-size:15px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+button.pri,.btn.pri{background:var(--ink);color:var(--bg)}
+button.ghost{border-color:var(--line)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,.btn:focus-within,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input,select,textarea{min-height:44px;font-size:16px;padding:8px 10px;border-radius:10px;border:2px solid var(--line);background:var(--field)}
+textarea{width:100%;min-height:70px;resize:vertical}
+label{font-size:14px;color:var(--mut);font-weight:600}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.job{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.job input{width:min(260px,100%);font-weight:800}
+#status{font-size:14px;color:var(--mut)}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:14px 0 4px}
+.tabs button{flex:none}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.tabs small{font-weight:400;opacity:.75}
+.srv{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 0}
+.srv input{font-weight:800;font-size:18px;width:min(280px,100%)}
+.srv .meta{color:var(--mut);font-size:14px}
+.figs{display:flex;gap:22px;flex-wrap:wrap}
+.figs b{display:block;font-size:26px;font-weight:800;line-height:1}
+.figs span{font-size:13px;color:var(--mut)}
+.loops{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:4px 0 10px}
+.chip{border-color:var(--c);}
+.chip[aria-pressed=true]{background:var(--c);color:#fff;border-color:var(--c)}
+.chip i{width:14px;height:14px;border-radius:50%;background:var(--c);display:inline-block;border:2px solid var(--bg)}
+.loopset{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--panel)}
+.loopset input{width:min(200px,100%)}
+main{display:grid;grid-template-columns:minmax(250px,300px) minmax(0,1fr);gap:18px;padding-bottom:20px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#pool{max-height:340px}}
+aside{background:var(--panel);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;align-self:start;position:sticky;top:8px;max-height:calc(100vh - 16px)}
+@media(max-width:820px){aside{position:static;max-height:none}}
+aside input{width:100%}
+#pool{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1;min-height:120px;border-radius:10px}
+#pool li{display:flex;gap:8px;align-items:center;padding:6px 6px;border-bottom:1px solid var(--line);background:var(--panel);cursor:grab;user-select:none}
+#pool li[aria-selected=true]{background:var(--bg);box-shadow:inset 3px 0 0 var(--ink)}
+#pool .grip{touch-action:none;width:28px;min-height:36px;display:grid;place-items:center;color:var(--mut);cursor:grab;flex:none}
+#pool .nm{flex:1;line-height:1.25}
+#pool .nm b{display:block;font-size:15px}
+#pool .nm span{font-size:13px;color:var(--mut)}
+#pool button{min-height:36px;min-width:44px;padding:4px 8px;flex:none}
+#pool .miss b{color:var(--warn)}
+.empty{color:var(--mut);font-size:14px;padding:10px 4px}
+.mapwrap{border:2px solid var(--line);border-radius:14px;overflow:hidden;position:relative;background:var(--bg)}
+#map{display:block;width:100%;touch-action:pan-y}
+#map .st{cursor:grab}
+.hint{font-size:14px;color:var(--mut);margin:8px 2px 0}
+#detail{margin-top:14px;background:var(--panel);border-radius:14px;padding:14px;display:grid;gap:10px}
+#detail h3{margin:0;font-size:20px;font-weight:800}
+#detail .meta{color:var(--mut);font-size:14px}
+.ghost-drag{position:fixed;z-index:50;pointer-events:none;padding:6px 12px;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:800;font-size:14px;transform:translate(12px,-50%);white-space:nowrap}
+.drop-over{outline:3px dashed var(--blue);outline-offset:-3px}
+footer{padding-top:16px;padding-bottom:28px;border-top:2px solid var(--line)}
+footer p{color:var(--mut);font-size:14px;margin:10px 0 0;max-width:70ch}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:15px;max-width:calc(100vw - 32px);z-index:60;display:none}
+#copybox{display:none;margin-top:10px}
+#copybox textarea{min-height:140px;font-size:13px;font-family:ui-monospace,Consolas,monospace}
+.sample{font-size:14px;color:var(--mut);margin:0}
+#dropzone{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 80%,transparent);display:none;place-items:center;z-index:70;font-size:24px;font-weight:800;border:6px dashed var(--blue)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<a class="home band" href="../../">← All field tools</a>
+<header class="band">
+  <div>
+    <h1>Network map builder</h1>
+    <p>Import an EBO export (5.0 to 7.x), then drag controllers into the order they are wired.</p>
+  </div>
+  <div class="job">
+    <label for="jobName">Job</label>
+    <input id="jobName" autocomplete="off" aria-label="Job name">
+    <select id="jobPick" aria-label="Open a saved job" hidden></select>
+    <button id="newJob" class="ghost" type="button">New job</button>
+    <label class="btn pri" for="file">Import export (.xml)<input id="file" type="file" accept=".xml,text/xml" multiple></label>
+    <button id="undo" type="button" class="ghost" disabled>Undo</button>
+  </div>
+</header>
+
+<section class="band">
+  <div class="row" style="justify-content:space-between">
+    <div class="tabs" id="tabs" role="tablist" aria-label="Automation servers"></div>
+    <span id="status"></span>
+  </div>
+  <p class="sample" id="sampleNote" hidden>Sample data. Import an export to start a real job.</p>
+  <div id="srvBar"></div>
+</section>
+
+<main class="band">
+  <aside id="poolBox" aria-label="Unplaced controllers">
+    <div class="row" style="justify-content:space-between"><h2>Not placed</h2><span id="poolCount" class="meta"></span></div>
+    <input id="search" type="search" placeholder="Filter by name, model or room" aria-label="Filter controllers">
+    <ul id="pool"></ul>
+    <button id="addAll" type="button">Add all shown to loop</button>
+  </aside>
+  <div>
+    <div class="mapwrap" id="mapwrap"><svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Network loop diagram"></svg></div>
+    <p class="hint">Drag a station to reorder. Drag it back to the list to unplace it. Click a station for start, end and notes.</p>
+    <div id="detail" hidden></div>
+  </div>
+</main>
+
+<footer class="band">
+  <div class="row">
+    <button id="dlSvg" type="button">Download diagram (SVG)</button>
+    <button id="dlCsv" type="button">Download list (CSV)</button>
+    <button id="dlJson" type="button" class="ghost">Back up job (JSON)</button>
+    <label class="btn ghost" for="jsonIn">Load backup<input id="jsonIn" type="file" accept=".json,application/json"></label>
+    <button id="addDev" type="button" class="ghost">Add controller by hand</button>
+  </div>
+  <div id="copybox"><label for="copyText">The download didn't start. Copy this instead:</label><textarea id="copyText" readonly></textarea><button id="copyBtn" type="button">Copy</button></div>
+  <p>Controllers are read from the export: anything directly under an IP or MS/TP network (MP, RP, SE8000 and other BACnet devices). Room names come from the controller's note. Re-importing a newer export keeps your order, adds new controllers to the list, and flags ones that are gone. The job saves in this browser on this device; use <b>Back up job (JSON)</b> to move it to another device or hand it to someone. Your export never leaves your device.</p>
+</footer>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="dropzone">Drop the export to import it</div>
+
+<script>
+{
+/* ---------- parser (pure) ---------- */
+const dec=s=>(s||'').replace(/&(amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi,(m,e)=>{e=e.toLowerCase();return e==='amp'?'&':e==='lt'?'<':e==='gt'?'>':e==='quot'?'"':e==='apos'?"'":e[1]==='x'?String.fromCodePoint(parseInt(e.slice(2),16)):String.fromCodePoint(+e.slice(1))});
+const attr=(a,n)=>{const m=new RegExp('\\b'+n+'="([^"]*)"').exec(a);return m?dec(m[1]):''};
+function modelOf(type){const last=(type||'').split('.').pop();const m=/^(MP|RP|IP)([A-Z])(\d+)([A-Z]*)$/.exec(last);return m?`${m[1]}-${m[2]}-${m[3]}${m[4]}`:last}
+function parseExport(text){
+  const ver=((/<RuntimeVersion Value="([^"]*)"/.exec(text))||(/<ObjectSet[^>]*\bVersion="([^"]*)"/.exec(text))||[])[1]||'';
+  const server=dec(((/<ServerFullPath Value="([^"]*)"/.exec(text))||[])[1]||'').replace(/^\/+/,'')||'Unknown server';
+  let start=text.indexOf('<ExportedObjects');if(start<0)start=0;
+  const base={},disp={};const tr=/<ObjectType\s+Name\s*=\s*"([^"]+)"([^>]*)>/g;tr.lastIndex=0;let tm;
+  while((tm=tr.exec(text))&&tm.index<start){const b=/\bBase\s*=\s*"([^"]*)"/.exec(tm[2]),dn=/\bDisplayName\s*=\s*"([^"]*)"/.exec(tm[2]);if(b)base[tm[1]]=b[1];if(dn&&dn[1])disp[tm[1]]=dec(dn[1])}
+  const model=type=>{let t=type,n=0,custom='';while(base[t]&&n++<8){if(!custom&&disp[t])custom=disp[t];t=base[t]}const m=modelOf(t);return t!==type?m+(custom?' ('+custom+')':' custom type'):m};
+  const root=[];
+  const re=/<OI\b([^>]*?)(\/?)>|<\/OI>/g;re.lastIndex=start;
+  const stack=[],devices=[];let m;
+  while((m=re.exec(text))){
+    if(m[0].charCodeAt(1)===47){stack.pop();continue}
+    const a=m[1],type=attr(a,'TYPE'),name=attr(a,'NAME');
+    const parent=stack[stack.length-1];
+    const isLink=/DataLink$/.test(type);
+    let e={link:isLink,net:isLink?name:''};
+    if(parent&&parent.link&&!isLink){
+      if(type==='system.base.Folder'){e={link:true,net:parent.net}}
+      else if(!/\bhidden="1"/.test(a)&&!/(Recipient|DiagnosticFilesFolder|Application)$/.test(type)){
+        const after=text.slice(re.lastIndex,re.lastIndex+800);const cut=after.search(/<OI\b|<\/OI>/);const seg=cut<0?after:after.slice(0,cut);
+        const nm=/<PI Name="NOTE1" Value="([^"]*)"/.exec(seg);
+        devices.push({name,descr:attr(a,'DESCR'),type,model:model(type),network:parent.net,note:nm?dec(nm[1]):''});
+      }
+    }
+    if(!parent&&/\.udt\.[A-Z]{2}/.test(model(type)==='custom'?'':(base[type]||type))&&!isLink)root.push({name,descr:attr(a,'DESCR'),type,model:model(type),network:'',note:''});
+    if(m[2]!=='/')stack.push(e);
+  }
+  if(!devices.length&&root.length)return {server,version:ver,devices:root,single:true};
+  return {server,version:ver,devices};
+}
+window.__parseExport=parseExport;
+
+/* ---------- helpers ---------- */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nat=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
+const uid=()=>Math.random().toString(36).slice(2,9);
+const COLORS=['#e6261f','#0a5cff','#ffb400','#00a05a','#8a3ffc','#ff6f00'];
+const slug=s=>(s||'job').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)||'job';
+function toast(t){const el=$('toast');el.textContent=t;el.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>el.style.display='none',4200)}
+
+/* ---------- state ---------- */
+function sampleState(){
+  const rooms=['Lobby 100','Office 101','Office 102','Conference 104','Break Room 106','Office 108','Storage 110','Office 112','Corridor 114','Office 116','Copy Room 118','Office 120','Training 122','Mechanical 124'];
+  const devices=rooms.map((r,i)=>({id:'IP Network/VB'+String(i+1).padStart(2,'0'),name:'VB'+String(i+1).padStart(2,'0'),type:'bacnet.mpx.udt.MPV7A',model:'MP-V-7A',network:'IP Network',note:r,field:'',missing:false}));
+  devices.push({id:'IP Network/AHU-1',name:'AHU-1',type:'bacnet.mpx.udt.MPC36A',model:'MP-C-36A',network:'IP Network',note:'Mechanical 124',field:'',missing:false});
+  return {v:1,sample:true,job:'Sample job',cur:0,servers:[{id:uid(),name:'Sample AS-P',version:'7.0.3',file:'',devices,curLoop:0,loops:[{id:uid(),name:'Loop 1',color:COLORS[0],mode:'ring',order:['IP Network/AHU-1','IP Network/VB01','IP Network/VB02','IP Network/VB03','IP Network/VB04','IP Network/VB05','IP Network/VB06','IP Network/VB07','IP Network/VB08']}]}]};
+}
+function emptyState(name){return {v:1,job:name||'New job',cur:0,servers:[]}}
+let S=null;let sel=null;const hist=[];
+let LS=null;try{LS=window.localStorage}catch(e){}
+function loadLocal(){try{const t=LS&&LS.getItem('nmb.v1');return t?JSON.parse(t):null}catch(e){return null}}
+function saveLocal(){try{LS&&LS.setItem('nmb.v1',JSON.stringify(S))}catch(e){}}
+const srv=()=>S.servers[S.cur];
+const loop=()=>{const s=srv();return s&&s.loops[s.curLoop||0]};
+function devMap(s){const m=new Map();for(const d of s.devices)m.set(d.id,d);return m}
+function placedSet(s){const p=new Set();for(const l of s.loops)for(const id of l.order)p.add(id);return p}
+function mutate(fn,quiet){hist.push(JSON.stringify(S));if(hist.length>60)hist.shift();fn();if(S.sample&&!quiet)S.sample=false;changed()}
+function changed(){if(S)S.updated=Date.now();saveLocal();queueCloud();render()}
+
+/* ---------- shared save (only inside Claude; on the site the job stays in this browser) ---------- */
+let db=null,dl=null,cloudT=null,cloudBusy=false,cloudAgain=false,jobs=[];
+function setStatus(t){$('status').textContent=t}
+function queueCloud(){if(!db||S.sample)return;clearTimeout(cloudT);cloudT=setTimeout(pushCloud,1200)}
+async function pushCloud(){
+  if(!db||S.sample)return;if(cloudBusy){cloudAgain=true;return}
+  cloudBusy=true;const key=S.key||(S.key=slug(S.job));
+  try{const data=JSON.parse(JSON.stringify(S));data.updated=S.updated||Date.now();await db.doc('jobs/'+key).set(data);setStatus('Saved '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}));saveLocal();refreshJobs()}
+  catch(e){setStatus('Saved in this browser only')}
+  cloudBusy=false;if(cloudAgain){cloudAgain=false;pushCloud()}
+}
+async function refreshJobs(){
+  if(!db)return;try{const q=await db.collection('jobs').get();jobs=q.docs.map(d=>{const x=d.data();return {key:d.id,job:x.job||d.id,updated:x.updated||0}}).sort((a,b)=>b.updated-a.updated);renderJobs()}catch(e){}
+}
+function renderJobs(){
+  const p=$('jobPick');if(!jobs.length){p.hidden=true;return}
+  p.hidden=false;const cur=S.key||'';
+  p.innerHTML='<option value="">Open saved job…</option>'+jobs.map(j=>`<option value="${esc(j.key)}"${j.key===cur?' selected':''}>${esc(j.job)}</option>`).join('');
+}
+async function openJob(key){
+  if(!db||!key)return;try{const d=await db.doc('jobs/'+key).get();if(!d.exists)return;const x=JSON.parse(JSON.stringify(d.data()));x.key=key;S=x;S.cur=Math.min(S.cur||0,Math.max(0,S.servers.length-1));sel=null;hist.length=0;saveLocal();render();toast('Opened '+S.job)}catch(e){toast('Could not open that job')}
+}
+
+/* ---------- import ---------- */
+async function importFiles(files){
+  for(const f of files){
+    if(/\.json$/i.test(f.name)){await loadBackup(f);continue}
+    setStatus(`Reading ${f.name} (${(f.size/1048576).toFixed(1)} MB)…`);
+    await new Promise(r=>setTimeout(r,30));
+    let text;try{text=await f.text()}catch(e){toast('Could not read '+f.name);continue}
+    setStatus('Finding controllers in '+f.name+'…');await new Promise(r=>setTimeout(r,30));
+    let res;try{res=parseExport(text)}catch(e){toast('That file is not an EBO export');continue}
+    text=null;
+    if(!res.devices.length){toast(`No controllers found in ${f.name}. Export the server's IP or MS/TP network.`);setStatus('');continue}
+    mutate(()=>{
+      if(S.sample){const n=S.job;S=emptyState('New job');if(n!=='Sample job')S.job=n}
+      let s=S.servers.find(x=>x.name.toLowerCase()===res.server.toLowerCase());
+      let added=0,gone=0;
+      if(!s){s={id:uid(),name:res.server,version:res.version,file:f.name,devices:[],curLoop:0,loops:[{id:uid(),name:'Loop 1',color:COLORS[0],mode:'ring',order:[]}]};S.servers.push(s)}
+      s.version=res.version;s.file=f.name;s.imported=Date.now();
+      const m=devMap(s),seen=new Set(),nets=new Set(res.devices.map(d=>d.network));
+      for(const d of res.devices){const id=d.network+'/'+d.name;seen.add(id);const o=m.get(id);
+        if(o){Object.assign(o,{type:d.type,model:d.model,note:d.note||o.note,missing:false})}
+        else{s.devices.push({id,name:d.name,type:d.type,model:d.model,network:d.network,note:d.note,field:'',missing:false});added++}}
+      for(const d of s.devices)if(!d.manual&&nets.has(d.network)&&!seen.has(d.id)&&!d.missing){d.missing=true;gone++}
+      S.cur=S.servers.indexOf(s);
+      toast(`${s.name}: ${res.devices.length} controllers, EBO ${res.version||'?'}${added&&added!==res.devices.length?`, ${added} new`:''}${gone?`, ${gone} not in this export`:''}`);
+    });
+    setStatus('');
+  }
+}
+async function loadBackup(f){
+  try{const x=JSON.parse(await f.text());if(!x||!Array.isArray(x.servers))throw 0;mutate(()=>{S=x;S.cur=0;S.sample=false},true);toast('Loaded '+(x.job||'backup'))}catch(e){toast('That is not a network map backup')}
+}
+
+/* ---------- layout ---------- */
+const PAD=58,COLW_MIN=128,ROWH=112,HEAD=66;
+let geo=[];
+function layout(W,s){
+  const cols=Math.max(2,Math.floor((W-PAD*2)/COLW_MIN));const colW=(W-PAD*2)/cols;
+  let y=16;const out=[];
+  s.loops.forEach((l,li)=>{
+    const n=l.order.length;const slots=n+2;const rows=Math.ceil(slots/cols);
+    const top=y+HEAD;
+    const pos=k=>{const r=Math.floor(k/cols),c=k%cols;const cc=r%2?cols-1-c:c;return {x:PAD+cc*colW+colW/2,y:top+r*ROWH+18,r}};
+    const h=HEAD+rows*ROWH+(l.mode==='ring'?26:0);
+    out.push({l,li,y,top,h,rows,cols,colW,pos,n});y+=h+18;
+  });
+  return {loops:out,H:Math.max(y,220),cols};
+}
+function clip(t,n){t=t||'';return t.length>n?t.slice(0,n-1)+'…':t}
+function drawSvg(W,s,o){
+  o=o||{};const P=o.pal||{ink:'var(--ink)',mut:'var(--mut)',bg:'var(--bg)',line:'var(--line)',warn:'var(--warn)',blue:'var(--blue)'};
+  const L=layout(W,s);geo=L.loops;const dm=devMap(s);let g='';
+  if(o.title)g+=`<text x="${PAD}" y="${L.H}" font-size="13" fill="${P.mut}">${esc(o.title)}</text>`;
+  for(const G of L.loops){
+    const {l,pos,n}=G;const c=l.color;const active=(s.curLoop||0)===G.li;
+    g+=`<text x="${PAD-30}" y="${G.y+22}" font-size="18" font-weight="800" fill="${P.ink}">${esc(l.name)}</text><text x="${PAD-30}" y="${G.y+40}" font-size="13" fill="${P.mut}">${n} controller${n===1?'':'s'} · ${l.mode==='ring'?'ring, end returns to '+esc(s.name):'daisy chain, open end'}${active&&!o.export?' · active':''}</text>`;
+    // line
+    const pts=[];for(let k=0;k<=Math.max(n,1);k++)pts.push(pos(k));
+    let d=`M${pts[0].x},${pts[0].y}`;
+    for(let k=1;k<pts.length;k++){const a=pts[k-1],b=pts[k];if(b.r!==a.r){const rr=(b.y-a.y)/2;const sw=a.r%2?0:1;d+=` A${rr},${rr} 0 0 ${sw} ${b.x},${b.y}`}else d+=` L${b.x},${b.y}`}
+    g+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"${n?'':' stroke-dasharray="2 14" opacity=".6"'}/>`;
+    if(l.mode==='ring'&&n){const e=pts[pts.length-1],a=pts[0];const yb=e.y+ROWH-28;const xl=PAD-34;const xs=e.x+(e.r%2?-1:1)*(G.colW/2);const tx=xs>e.x?-14:14;
+      g+=`<path d="M${e.x},${e.y} L${xs-tx},${e.y} Q${xs},${e.y} ${xs},${e.y+14} L${xs},${yb-14} Q${xs},${yb} ${xs+(xs>xl?-14:14)},${yb} L${xl+14},${yb} Q${xl},${yb} ${xl},${yb-14} L${xl},${a.y+14} Q${xl},${a.y} ${xl+14},${a.y} L${a.x},${a.y}" fill="none" stroke="${c}" stroke-width="4" stroke-dasharray="10 7" stroke-linecap="round"/>`;
+      g+=`<text x="${(xs+xl)/2}" y="${yb-8}" font-size="12" text-anchor="middle" fill="${P.mut}">return to ${esc(clip(s.name,18))}</text>`}
+    // AS station
+    const a=pos(0);
+    g+=`<g><rect x="${a.x-30}" y="${a.y-15}" width="60" height="30" rx="15" fill="${P.ink}"/><text x="${a.x}" y="${a.y+5}" font-size="13" font-weight="800" text-anchor="middle" fill="${P.bg}">AS</text><text x="${a.x}" y="${a.y+36}" font-size="13" font-weight="800" text-anchor="middle" fill="${P.ink}">${esc(clip(s.name,18))}</text>${s.version?`<text x="${a.x}" y="${a.y+52}" font-size="12" text-anchor="middle" fill="${P.mut}">EBO ${esc(s.version)}</text>`:''}</g>`;
+    if(!n){const p=pos(1);g+=`<g><circle cx="${p.x}" cy="${p.y}" r="11" fill="${P.bg}" stroke="${c}" stroke-width="4" stroke-dasharray="4 4"/><text x="${p.x}" y="${p.y+34}" font-size="13" text-anchor="middle" fill="${P.mut}">Drop controllers here</text></g>`}
+    l.order.forEach((id,i)=>{
+      const dv=dm.get(id)||{name:id,model:'',note:'',missing:true};const p=pos(i+1);
+      const isSel=!o.export&&sel===id;const st=i===0,en=i===n-1;
+      g+=`<g class="st" data-id="${esc(id)}" data-loop="${G.li}" tabindex="${o.export?-1:0}" role="button" aria-label="${esc(dv.name)}, position ${i+1}">`;
+      if(isSel)g+=`<circle cx="${p.x}" cy="${p.y}" r="19" fill="none" stroke="${P.blue}" stroke-width="3"/>`;
+      g+=`<rect x="${p.x-56}" y="${p.y-26}" width="112" height="92" fill="transparent"/>`;
+      g+=`<circle cx="${p.x}" cy="${p.y}" r="${st||en?12:10}" fill="${st||en?P.ink:P.bg}" stroke="${dv.missing?P.warn:(st||en?P.ink:c)}" stroke-width="4"${dv.missing?' stroke-dasharray="4 3"':''}/>`;
+      if(st||en){const lab=st&&en?'Start / end':st?'Start':'End';g+=`<text x="${p.x}" y="${p.y-20}" font-size="12" font-weight="800" text-anchor="middle" fill="${P.ink}">${lab}</text>`}
+      g+=`<text x="${p.x}" y="${p.y+32}" font-size="14" font-weight="800" text-anchor="middle" fill="${dv.missing?P.warn:P.ink}">${esc(clip(dv.name,16))}</text>`;
+      g+=`<text x="${p.x}" y="${p.y+48}" font-size="12" text-anchor="middle" fill="${P.mut}">${i+1} · ${esc(clip(dv.missing?'not in export':dv.model,15))}</text>`;
+      if(dv.note)g+=`<text x="${p.x}" y="${p.y+63}" font-size="12" text-anchor="middle" fill="${P.mut}">${esc(clip(dv.note,18))}</text>`;
+      g+='</g>';
+    });
+  }
+  if(o.drop){const D=o.drop;const G=geo[D.li];if(G){const p=G.pos(D.idx+1);g+=`<rect x="${p.x-G.colW/2+6}" y="${p.y-24}" width="6" height="48" rx="3" fill="${P.blue}"/>`}}
+  return {g,H:L.H+(o.title?10:0)};
+}
+
+/* ---------- render ---------- */
+function render(){
+  $('jobName').value=S.job||'';$('sampleNote').hidden=!S.sample;$('undo').disabled=!hist.length;renderJobs();
+  $('tabs').innerHTML=S.servers.map((s,i)=>{const p=placedSet(s);const known=s.devices.filter(d=>p.has(d.id)).length;return `<button type="button" role="tab" aria-selected="${i===S.cur}" data-tab="${i}">${esc(s.name)} <small>${known}/${s.devices.length}</small></button>`}).join('')+`<button type="button" class="ghost" id="addSrv">Add server</button>`;
+  const s=srv();
+  if(!s){$('srvBar').innerHTML='<p class="empty">Import an export to list its controllers. Each automation server gets its own tab.</p>';$('pool').innerHTML='';$('poolCount').textContent='';$('map').innerHTML='';$('map').setAttribute('height',120);$('detail').hidden=true;return}
+  const p=placedSet(s);const un=s.devices.filter(d=>!p.has(d.id));const miss=s.devices.filter(d=>d.missing).length;
+  const lp=loop();
+  $('srvBar').innerHTML=`<div class="srv"><input id="srvName" value="${esc(s.name)}" aria-label="Server name"><span class="meta">${s.version?'EBO '+esc(s.version):''}${s.file?' · '+esc(s.file):''}</span>
+   <div class="figs"><div><b>${s.devices.length}</b><span>controllers</span></div><div><b>${s.devices.length-un.length}</b><span>placed</span></div><div><b>${un.length}</b><span>not placed</span></div><div><b>${s.loops.length}</b><span>loop${s.loops.length===1?'':'s'}</span></div>${miss?`<div><b style="color:var(--warn)">${miss}</b><span>not in latest export</span></div>`:''}</div>
+   <button type="button" class="ghost" id="delSrv">Remove server</button></div>
+   <div class="loops">${s.loops.map((l,i)=>`<button type="button" class="chip" style="--c:${l.color}" aria-pressed="${i===(s.curLoop||0)}" data-loop="${i}"><i></i>${esc(l.name)} <small>${l.order.length}</small></button>`).join('')}<button type="button" class="ghost" id="addLoop">Add loop</button></div>
+   ${lp?`<div class="loopset"><label for="loopName">Loop name</label><input id="loopName" value="${esc(lp.name)}"><label for="loopMode">Wiring</label><select id="loopMode"><option value="ring"${lp.mode==='ring'?' selected':''}>Ring (end returns to AS)</option><option value="chain"${lp.mode==='chain'?' selected':''}>Daisy chain (open end)</option></select><button type="button" class="ghost" id="revLoop">Reverse order</button><button type="button" class="ghost" id="sortLoop">Sort by name</button><button type="button" class="ghost" id="delLoop"${s.loops.length<2?' disabled':''}>Delete loop</button></div>`:''}`;
+  const q=$('search').value.trim().toLowerCase();
+  const shown=un.filter(d=>!q||(d.name+' '+d.model+' '+d.note+' '+d.network).toLowerCase().includes(q)).sort((a,b)=>nat(a.name,b.name));
+  $('poolCount').textContent=shown.length===un.length?`${un.length}`:`${shown.length} of ${un.length}`;
+  $('pool').innerHTML=shown.length?shown.map(d=>`<li data-id="${esc(d.id)}" aria-selected="${sel===d.id}" class="${d.missing?'miss':''}"><span class="grip" aria-hidden="true">⋮⋮</span><span class="nm"><b>${esc(d.name)}</b><span>${esc(d.missing?'not in latest export':d.model)}${d.note?' · '+esc(d.note):''}</span></span><button type="button" data-add="${esc(d.id)}" aria-label="Add ${esc(d.name)} to the loop">Add</button></li>`).join(''):`<li class="empty" style="cursor:default">${un.length?'Nothing matches the filter.':'Every controller is placed.'}</li>`;
+  $('addAll').disabled=!shown.length||!lp;$('addAll').textContent=lp?`Add ${shown.length} shown to ${lp.name}`:'Add all shown to loop';
+  drawMap();renderDetail();
+}
+let dropHint=null;
+function drawMap(){
+  const s=srv();if(!s)return;const svg=$('map');const W=svg.clientWidth||900;
+  const r=drawSvg(W,s,{drop:dropHint});svg.setAttribute('viewBox',`0 0 ${W} ${r.H}`);svg.setAttribute('height',r.H);svg.innerHTML=r.g;
+}
+function findDev(id){const s=srv();return s&&s.devices.find(d=>d.id===id)}
+function whereIs(id){const s=srv();for(let i=0;i<s.loops.length;i++){const k=s.loops[i].order.indexOf(id);if(k>=0)return {li:i,idx:k}}return null}
+function renderDetail(){
+  const box=$('detail');const d=sel&&findDev(sel);if(!d){box.hidden=true;return}
+  const s=srv();const w=whereIs(d.id);box.hidden=false;
+  const l=w&&s.loops[w.li];
+  box.innerHTML=`<div class="row" style="justify-content:space-between">${d.manual?`<input id="dName" value="${esc(d.name)}" aria-label="Controller name" style="font-weight:800;font-size:18px">`:`<h3>${esc(d.name)}</h3>`}<button type="button" class="ghost" id="dClose">Close</button></div>
+  <div class="meta">${esc(d.model)}${d.network?' · '+esc(d.network):''}${d.note?' · '+esc(d.note):''}${d.missing?' · <b style="color:var(--warn)">not in latest export</b>':''}${w?` · ${esc(l.name)}, position ${w.idx+1} of ${l.order.length}`:' · not placed'}</div>
+  <div class="row">${w?`<button type="button" id="dStart">Make start</button><button type="button" id="dEnd">Make end</button><button type="button" class="ghost" id="dUp">Move earlier</button><button type="button" class="ghost" id="dDown">Move later</button>${s.loops.length>1?`<select id="dLoop" aria-label="Move to loop">${s.loops.map((x,i)=>`<option value="${i}"${i===w.li?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`:''}<button type="button" class="ghost" id="dRemove">Unplace</button>`:`<button type="button" class="pri" id="dAdd">Add to ${esc(loop().name)}</button>`}${d.manual||d.missing?`<button type="button" class="ghost" id="dDelete">Delete controller</button>`:''}</div>
+  <div><label for="dField">Field notes (port, switch, IP, where the cable runs)</label><textarea id="dField">${esc(d.field||'')}</textarea></div>`;
+}
+
+/* ---------- actions ---------- */
+function placeAt(id,li,idx){const s=srv();for(const l of s.loops){const k=l.order.indexOf(id);if(k>=0)l.order.splice(k,1)}const o=s.loops[li].order;idx=Math.max(0,Math.min(idx,o.length));o.splice(idx,0,id);s.curLoop=li}
+function unplace(id){for(const l of srv().loops){const k=l.order.indexOf(id);if(k>=0)l.order.splice(k,1)}}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,[data-tab]');if(!t)return;const s=srv();
+  if(t.dataset.tab!=null){S.cur=+t.dataset.tab;sel=null;saveLocal();render();return}
+  if(t.dataset.loop!=null&&t.classList.contains('chip')){s.curLoop=+t.dataset.loop;saveLocal();render();return}
+  if(t.dataset.add){const id=t.dataset.add;mutate(()=>placeAt(id,s.curLoop||0,loop().order.length));return}
+  switch(t.id){
+    case 'addSrv':mutate(()=>{S.servers.push({id:uid(),name:'AS-P '+(S.servers.length+1),version:'',file:'',devices:[],curLoop:0,loops:[{id:uid(),name:'Loop 1',color:COLORS[0],mode:'ring',order:[]}]});S.cur=S.servers.length-1});break;
+    case 'delSrv':if(t.dataset.sure){mutate(()=>{S.servers.splice(S.cur,1);S.cur=Math.max(0,S.cur-1);sel=null});toast('Server removed. Undo brings it back.')}else{t.dataset.sure=1;t.textContent='Click again to remove';setTimeout(()=>{if(t.isConnected){delete t.dataset.sure;t.textContent='Remove server'}},3000)}break;
+    case 'addLoop':mutate(()=>{s.loops.push({id:uid(),name:'Loop '+(s.loops.length+1),color:COLORS[s.loops.length%COLORS.length],mode:'ring',order:[]});s.curLoop=s.loops.length-1});break;
+    case 'delLoop':mutate(()=>{s.loops.splice(s.curLoop||0,1);s.curLoop=0});toast('Loop deleted. Its controllers went back to the list.');break;
+    case 'revLoop':mutate(()=>loop().order.reverse());break;
+    case 'sortLoop':{const m=devMap(s);mutate(()=>loop().order.sort((a,b)=>nat((m.get(a)||{name:a}).name,(m.get(b)||{name:b}).name)));break}
+    case 'addAll':{const p=placedSet(s);const q=$('search').value.trim().toLowerCase();const ids=s.devices.filter(d=>!p.has(d.id)&&(!q||(d.name+' '+d.model+' '+d.note+' '+d.network).toLowerCase().includes(q))).sort((a,b)=>nat(a.name,b.name)).map(d=>d.id);mutate(()=>loop().order.push(...ids));break}
+    case 'undo':doUndo();break;
+    case 'newJob':mutate(()=>{S=emptyState('New job');sel=null},true);$('jobName').focus();$('jobName').select();break;
+    case 'dClose':sel=null;render();break;
+    case 'dStart':{const w=whereIs(sel);mutate(()=>placeAt(sel,w.li,0));break}
+    case 'dEnd':{const w=whereIs(sel);mutate(()=>placeAt(sel,w.li,1e9));break}
+    case 'dUp':{const w=whereIs(sel);if(w.idx>0)mutate(()=>placeAt(sel,w.li,w.idx-1));break}
+    case 'dDown':{const w=whereIs(sel);mutate(()=>placeAt(sel,w.li,w.idx+1));break}
+    case 'dRemove':mutate(()=>unplace(sel));break;
+    case 'dAdd':mutate(()=>placeAt(sel,s.curLoop||0,1e9));break;
+    case 'dDelete':mutate(()=>{unplace(sel);s.devices=s.devices.filter(d=>d.id!==sel);sel=null});break;
+    case 'addDev':{if(!s){toast('Import an export or add a server first');break}const name='New controller '+(s.devices.filter(d=>d.manual).length+1);const id='manual/'+uid();mutate(()=>{s.devices.push({id,name,type:'',model:'Added by hand',network:'',note:'',field:'',missing:false,manual:true});sel=id});setTimeout(()=>{const el=$('dName');el&&el.focus()},50);toast('Added to the list. Give it a name in the panel below the map.');break}
+    case 'dlSvg':exportSvg();break;
+    case 'dlCsv':exportCsv();break;
+    case 'dlJson':save(`${slug(S.job)}-network-map.json`,JSON.stringify(S,null,1));break;
+    case 'copyBtn':{const ta=$('copyText');ta.select();navigator.clipboard&&navigator.clipboard.writeText(ta.value).then(()=>toast('Copied'),()=>toast('Select the text and copy it'));break}
+  }
+});
+document.addEventListener('change',e=>{
+  const t=e.target,s=srv();
+  if(t.id==='jobName'){const v=t.value.trim()||'New job';mutate(()=>{S.job=v;if(!S.key)S.key=slug(v)})}
+  else if(t.id==='srvName'){const v=t.value.trim();if(v)mutate(()=>s.name=v)}
+  else if(t.id==='loopName'){const v=t.value.trim();if(v)mutate(()=>loop().name=v)}
+  else if(t.id==='loopMode')mutate(()=>loop().mode=t.value);
+  else if(t.id==='dLoop'){const li=+t.value;mutate(()=>placeAt(sel,li,1e9))}
+  else if(t.id==='dName'){const d=findDev(sel);const v=t.value.trim();if(v)mutate(()=>d.name=v)}
+  else if(t.id==='dField'){const d=findDev(sel);const v=t.value;mutate(()=>d.field=v)}
+  else if(t.id==='jobPick'){openJob(t.value)}
+  else if(t.id==='file'){importFiles([...t.files]);t.value=''}
+  else if(t.id==='jsonIn'){t.files[0]&&loadBackup(t.files[0]);t.value=''}
+});
+$('search').addEventListener('input',render);
+function doUndo(){if(!hist.length)return;const k=S.key;S=JSON.parse(hist.pop());if(!S.key&&k&&!S.sample)S.key=k;sel=null;saveLocal();queueCloud();render()}
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){e.preventDefault();doUndo()}
+  if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('st')){e.preventDefault();sel=e.target.dataset.id;render();const el=document.querySelector(`#map .st[data-id="${CSS.escape(sel)}"]`);el&&el.focus()}
+});
+
+/* ---------- drag ---------- */
+let drag=null;
+function svgPt(e){const r=$('map').getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top,inside:e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom}}
+function slotAt(x,y){
+  for(const G of geo){if(y<G.y||y>G.y+G.h+18)continue;
+    let r=Math.floor((y-G.top+ROWH*0.35)/ROWH);r=Math.max(0,Math.min(r,G.rows));
+    let c=Math.round((x-PAD-G.colW/2)/G.colW);c=Math.max(0,Math.min(c,G.cols-1));
+    const cc=r%2?G.cols-1-c:c;const k=r*G.cols+cc;
+    return {li:G.li,idx:Math.max(0,k-1)}}
+  return null;
+}
+function startDrag(e,id,from){drag={id,from,x0:e.clientX,y0:e.clientY,moved:false,pid:e.pointerId};}
+$('map').addEventListener('pointerdown',e=>{const g=e.target.closest('.st');if(!g||e.button>0)return;startDrag(e,g.dataset.id,'map');if(e.pointerType!=='mouse')e.preventDefault()});
+$('pool').addEventListener('pointerdown',e=>{const li=e.target.closest('li[data-id]');if(!li||e.target.closest('button')||e.button>0)return;if(e.pointerType!=='mouse'&&!e.target.closest('.grip'))return;startDrag(e,li.dataset.id,'pool');e.preventDefault()});
+window.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.pid)return;
+  if(!drag.moved){if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<6)return;drag.moved=true;const gh=document.createElement('div');gh.className='ghost-drag';gh.textContent=(findDev(drag.id)||{name:drag.id}).name;document.body.appendChild(gh);drag.gh=gh}
+  drag.gh.style.left=e.clientX+'px';drag.gh.style.top=e.clientY+'px';
+  const p=svgPt(e);const overPool=drag.from==='map'&&$('poolBox').contains(document.elementFromPoint(e.clientX,e.clientY));
+  $('poolBox').classList.toggle('drop-over',overPool);
+  const nd=p.inside?slotAt(p.x,p.y):null;
+  const key=nd?nd.li+':'+nd.idx:'';if(key!==drag.key){drag.key=key;dropHint=nd;drawMap()}
+  if(e.pointerType!=='mouse'){if(e.clientY>innerHeight-50)scrollBy(0,12);else if(e.clientY<50)scrollBy(0,-12)}
+});
+function endDrag(e){
+  if(!drag||(e&&e.pointerId!==drag.pid))return;const d=drag;drag=null;if(d.gh)d.gh.remove();$('poolBox').classList.remove('drop-over');
+  const hint=dropHint;dropHint=null;
+  if(!d.moved){if(d.from==='map'||d.from==='pool'){sel=d.id;render()}return}
+  if(e&&e.type==='pointerup'){
+    const overPool=$('poolBox').contains(document.elementFromPoint(e.clientX,e.clientY));
+    if(d.from==='map'&&overPool){mutate(()=>unplace(d.id));return}
+    if(hint){const w=whereIs(d.id);let idx=hint.idx;if(w&&w.li===hint.li&&w.idx<idx)idx--;mutate(()=>placeAt(d.id,hint.li,idx));return}
+  }
+  drawMap();
+}
+window.addEventListener('pointerup',endDrag);window.addEventListener('pointercancel',endDrag);
+
+/* file drop */
+let dz=0;
+window.addEventListener('dragenter',e=>{if([...e.dataTransfer.types].includes('Files')){dz++;$('dropzone').style.display='grid'}});
+window.addEventListener('dragleave',()=>{if(--dz<=0){dz=0;$('dropzone').style.display='none'}});
+window.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()});
+window.addEventListener('drop',e=>{e.preventDefault();dz=0;$('dropzone').style.display='none';const f=[...e.dataTransfer.files];if(f.length)importFiles(f)});
+
+/* ---------- export ---------- */
+const LIGHT={ink:'#111418',mut:'#5a626d',bg:'#ffffff',line:'#dfe3e8',warn:'#c0170f',blue:'#0a5cff'};
+function exportSvg(){
+  const s=srv();if(!s){toast('Nothing to download yet');return}
+  const W=Math.max(900,$('map').clientWidth);const r=drawSvg(W,s,{export:true,pal:LIGHT,title:`${S.job} · ${s.name} · ${new Date().toLocaleDateString()}`});
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${r.H+10}" viewBox="0 0 ${W} ${r.H+10}" font-family="Figtree, Segoe UI, Arial, sans-serif"><rect width="100%" height="100%" fill="#ffffff"/>${r.g}</svg>`;
+  save(`${slug(S.job)}-${slug(s.name)}-network.svg`,svg);
+}
+function exportCsv(){
+  const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=[['Server','EBO version','Loop','Wiring','Position','Role','Controller','Model','Network','Room / note','Field notes']];
+  for(const s of S.servers){const m=devMap(s);const p=placedSet(s);
+    for(const l of s.loops)l.order.forEach((id,i)=>{const d=m.get(id)||{name:id};rows.push([s.name,s.version,l.name,l.mode==='ring'?'Ring':'Daisy chain',i+1,i===0?(l.order.length===1?'Start/End':'Start'):i===l.order.length-1?'End':'',d.name,d.model,d.network,d.note,d.field])});
+    s.devices.filter(d=>!p.has(d.id)).sort((a,b)=>nat(a.name,b.name)).forEach(d=>rows.push([s.name,s.version,'Not placed','','','',d.name,d.model,d.network,d.note,d.field]))}
+  save(`${slug(S.job)}-controllers-by-server.csv`,rows.map(r=>r.map(q).join(',')).join('\r\n'));
+}
+const MIME={svg:'image/svg+xml',csv:'text/csv',json:'application/json'};
+async function save(filename,data){
+  if(dl){try{await dl.save({filename,data});toast('Saved '+filename);$('copybox').style.display='none';return}catch(e){if(e&&e.code==='declined')return}}
+  // On the site: a normal browser download.
+  try{
+    const ext=filename.split('.').pop().toLowerCase();
+    const url=URL.createObjectURL(new Blob([(ext==='csv'?'﻿':'')+data],{type:(MIME[ext]||'text/plain')+';charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),4000);toast('Downloaded '+filename);$('copybox').style.display='none';return;
+  }catch(e){}
+  $('copyText').value=data;$('copybox').style.display='block';$('copybox').scrollIntoView({block:'nearest'});
+}
+
+/* ---------- boot ---------- */
+S=loadLocal()||sampleState();
+if(!Array.isArray(S.servers))S=sampleState();
+render();
+const ro=new ResizeObserver(()=>drawMap());ro.observe($('mapwrap'));
+if(window.claude&&window.claude.use){
+  window.claude.use('downloads').then(x=>{dl=x}).catch(()=>{});
+  window.claude.use('db').then(async x=>{db=x;if(!db){setStatus('Saved in this browser only');return}
+    await refreshJobs();
+    if(S.sample&&jobs.length)await openJob(jobs[0].key);
+    else if(S.key&&!S.sample){try{const d=await db.doc('jobs/'+S.key).get();if(d.exists){const x=d.data();if((x.updated||0)>(S.updated||0)){const y=JSON.parse(JSON.stringify(x));y.key=S.key;S=y;S.cur=Math.min(S.cur||0,Math.max(0,S.servers.length-1));saveLocal();render()}}}catch(e){}}
+  }).catch(()=>setStatus('Saved in this browser only'));
+}
+}
+</script>
+</body>
+</html>

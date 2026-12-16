@@ -26,6 +26,7 @@ in-development/vav-calculator/index.html + README.md
 program-generator/index.html + README.md
 point-list/index.html + README.md
 in-development/network-map/index.html + README.md, in-development/network-map/scan/ (EBO-NetScan.ps1, Run EBO-NetScan.bat, README.txt, EBO-NetScan.zip of those three)
+in-development/network-builder/index.html + README.md
 docs/workflow.md                Job workflow manual (install → programming → commissioning → closeout)
 docs/phones.md                  Phone setup manual (Android/Chrome, Samsung Internet, iPhone/Safari, laptop)
 docs/HANDOFF.md                 This file
@@ -124,3 +125,8 @@ GitHub Pages is the primary way coworkers use the tools.
 - MS/TP trunk planner: drafted, then shelved by Buddy (2026-10-14). Do not ship unless he asks.
 - More unit types for the Program Generator, once Buddy supplies finished program sets.
 - Ideas mentioned but not built: sensor/signal converter (4–20 mA, 0–10 V, thermistor curves), psychrometric quick-calc, fan/pump affinity calc.
+
+### Network Map Builder (`in-development/network-builder/index.html`)
+- Ported 2026-12-16 from Buddy's claude.ai artifact "Network map builder" (https://claude.ai/artifact/Mgxu1oyF2cLvkMyUgaRTWm, made in another project). Single file, no build step. Reads an EBO XML export with a streaming regex over `<OI>` tags: devices are objects directly under a `*DataLink` (IP / MS/TP network), model from TYPE (resolving custom `ObjectType Base=` chains), room from `NOTE1`. User drags them into ordered loops (ring or daisy chain) per server; exports SVG / CSV / JSON backup. State in localStorage `nmb.v1`.
+- Differences from the artifact: `window.claude.use('db')` (shared job list) and `use('downloads')` only exist inside Claude, so on the site jobs stay in the browser and downloads use a Blob link (copy box is the last fallback); back link + favicon added; footer text says the job saves in this browser. If Buddy changes the artifact, port the change and keep these differences.
+- Checked against Airportxml.xml (ASP-1, EBO 7.1.2: 93 controllers found).
