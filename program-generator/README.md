@@ -80,7 +80,7 @@ The terminals default to a typical RP-C-12A wiring (SaTmp Ub 1, fan status Ub 2,
 **Boiler**: an AS-P with SmartX IO modules. The default panel has DOFC8 relays in slot 3, AO8 in slot 4, UI16 in slot 5, DI16 in slot 6, pilot lights on the second DOFC8 in slot 7; change the modules in step 1 (the HOA versions, DOFC8H and AO8H, are in the list too) and any terminal in step 4.
 
 How the Boiler file is laid out on the AS-P:
-- The plant gets one folder at the server root (next to IO Bus), named after the unit, holding `Functions`, `Programs`, `Values`, `Alarms`, `Trends` and `Graphics`. Setpoints, calculated values, alarm flags and mode values all go in `Values`.
+- The plant gets one folder at the server root (next to IO Bus), named after the unit, holding `Functions`, `Programs`, `Values`, `Alarms`, `Trends` and `Graphics`. Setpoints, calculated values, alarm flags and mode values all go in `Values`. Alarm objects go in their own `Alarms` folder. The schedule options bind to `Schedules/HWSOcc` in the AS-P's root Schedules folder (rebind if your schedule has another name).
 - Programs on the AS-P have no `Prog_` prefix (`HwSysEnable`, `HwPumps`, `Boiler1` ...).
 - The SmartX points sit in their modules under IO Bus, with EBO's default module names (`Slot03:DOFC8`).
 - SmartX IO points have no priority array, so each program output is bound to the IO point's **RequestedValue**, not Priority 9. Program inputs read the IO point's Value. Value objects in `Values` keep the usual rule (Priority 9 for anything an operator overrides or more than one thing writes, Value for a status only one program writes).

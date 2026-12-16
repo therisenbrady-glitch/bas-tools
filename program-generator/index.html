@@ -3866,7 +3866,7 @@ const BLR = {
     const nb = F.N2 ? 2 : 1;
     const v = [
       {folder: 'Inputs', name: 'OaTmp', descr: 'Outside Air Temp (bind to the building OAT)', kind: 'av', unit: 'F', cond: 'OATNET'},
-      {ext: 'Application/NwkScheduling/HWSOcc', name: 'OccCmd', descr: 'HWS Schedule', cond: 'OCC'},
+      {ext: 'Schedules/HWSOcc', name: 'OccCmd', descr: 'HWS Schedule', cond: 'OCC'},
       {folder: 'Numerics', name: 'HwSysEna', descr: 'HW System Enable', kind: 'bv'},
       {folder: 'Numerics', name: 'HwPReq', descr: 'HW Pumps Requested', kind: 'bv'},
       {folder: 'Numerics', name: 'HwFlSts', descr: 'HW Flow Proven', kind: 'bv'},
@@ -3984,7 +3984,7 @@ const BLR = {
     if (!P.pointsOnly && outs.length) s.push('SmartX IO points have no priority array, so each program output is bound to its IO point\'s RequestedValue (inputs read Value). Value objects in Values keep the usual rule.');
     if (outs.length) s.push(`Set DefaultOutput on every SmartX output to its fail-safe position: it is what the module drives if it loses the AS-P (not a relinquish default). The file leaves them at 0 (off / 0 %): ${outs.map(p => p.name).join(', ')}.`);
     if (!P.pointsOnly) s.push(`Programs arrive uncompiled. Open and save ${P.newFns.length ? P.newFns.join(', ') : 'the functions'} first, then each program.`);
-    if (P.F.OCC) s.push(`Make sure Application/NwkScheduling/HWSOcc exists (a digital schedule, On = occupied), or rebind ${[P.F.SCHED ? 'HwReset.OccCmd' : '', P.F.ENASCH ? 'HwSysEnable.OccCmd' : ''].filter(Boolean).join(' and ')} to your schedule.`);
+    if (P.F.OCC) s.push(`Make sure Schedules/HWSOcc exists at the AS-P root (a digital schedule, On = occupied), or rebind ${[P.F.SCHED ? 'HwReset.OccCmd' : '', P.F.ENASCH ? 'HwSysEnable.OccCmd' : ''].filter(Boolean).join(' and ')} to your schedule.`);
     if (P.F.OATNET) s.push(`Bind ${P.unit}/Values/OaTmp to the building OAT.`);
     s.push('Check every output stroke and every status contact before putting the plant in auto.');
     return s;
@@ -4313,7 +4313,7 @@ BLR.src.reset = `' =============================================================
 '     15 F    175 F      160 F
 '      0 F    200 F      185 F
 #if SCHED
-' OccCmd: the HWS schedule Application/NwkScheduling/HWSOcc, On = occupied.
+' OccCmd: the HWS schedule Schedules/HWSOcc, On = occupied.
 #else
 ' No schedule: the occupied curve is used all the time.
 #endif
