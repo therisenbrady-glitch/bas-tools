@@ -5501,6 +5501,29 @@ function b64(bytes){
   if (typeof btoa === 'function') { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
   return Buffer.from(bytes).toString('base64');
 }
+// EBO WorkStation rules for <FileContents> (Buddy, Bower Hill 2026-12-17): base64 on ONE line,
+// wrapped in CDATA, Size = the base64 character count. Broken -> "Found invalid data while decoding"
+// or a blank graphic/program. Every import file is checked against this before it is saved.
+function fileContentsIssues(xml){
+  const out = [], re = /<FileContents\b([^>]*)>([\s\S]*?)<\/FileContents>/g;
+  let m, i = 0;
+  while ((m = re.exec(xml))) {
+    i++;
+    const at = `FileContents #${i}`, c = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(m[2]);
+    if (!c) { out.push(`${at}: not wrapped in CDATA`); continue; }
+    const b = c[1], sz = /\bSize\s*=\s*"(\d+)"/.exec(m[1]);
+    if (/[\r\n]/.test(b)) out.push(`${at}: base64 has line breaks (must be one line)`);
+    if (!/^[A-Za-z0-9+\/]*={0,2}$/.test(b.replace(/[\r\n]/g, ''))) out.push(`${at}: not plain base64`);
+    if (!sz) out.push(`${at}: no Size`);
+    else if (+sz[1] !== b.length) out.push(`${at}: Size ${sz[1]} but the base64 is ${b.length} characters`);
+  }
+  return out;
+}
+function assertFileContents(xml, what){
+  const bad = fileContentsIssues(xml);
+  if (bad.length) throw new Error(`${what} failed the EBO file check (${bad.slice(0, 3).join('; ')}). Nothing was saved.`);
+  return xml;
+}
 async function gzip(bytes){
   let out;
   if (typeof CompressionStream === 'function') {
@@ -6734,12 +6757,12 @@ async function buildAsp(P){
     $('saveXml').disabled = true;
     try {
       if (P.asp) {
-        const x = await buildAsp(P), nm = fname(P.unit);
+        const x = await buildAsp(P), nm = fname(P.unit); assertFileContents(x.io, 'The IO file'); assertFileContents(x.complete, 'The import file');
         await saveFile(`${nm} IO - import.xml`, x.io, 'application/xml', `Saved the IO file (${P.points.length} points)`);
         await saveFile(`${nm} ${P.pointsOnly ? 'Points' : 'Complete'} - import.xml`, x.complete, 'application/xml', P.pointsOnly ? 'Saved the points file: points, alarms and trends' : `Saved ${P.progs.length} programs`);
         renderReadout(); return;
       }
-      const xml = await buildXml(T, P); await saveFile(`${fname(P.unit)} ${P.pointsOnly ? 'Points' : 'Complete'} - import.xml`, xml, 'application/xml', P.pointsOnly ? `Saved ${P.points.length} points with their alarms and trends` : `Saved ${P.progs.length} programs and ${P.points.length} points`); }
+      const xml = assertFileContents(await buildXml(T, P), 'The import file'); await saveFile(`${fname(P.unit)} ${P.pointsOnly ? 'Points' : 'Complete'} - import.xml`, xml, 'application/xml', P.pointsOnly ? `Saved ${P.points.length} points with their alarms and trends` : `Saved ${P.progs.length} programs and ${P.points.length} points`); }
     catch(e) { toast('Could not build the file: ' + e.message, true); }
     renderReadout();
   });
